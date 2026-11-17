@@ -1,0 +1,2601 @@
+{
+  "source": {
+    "name": "RFC 7WD-1 Card Database Companion (professor-provided PDF)",
+    "note": "Source effects preserved as text. simple_effects are partial and do not cover all effect mechanics.",
+    "pdf_pages": 16
+  },
+  "resource_names": [
+    "WOOD",
+    "ORE",
+    "STONE",
+    "CLAY",
+    "GLASS",
+    "PAPYRUS",
+    "TEXTILE"
+  ],
+  "age_cards": {
+    "1": [
+      {
+        "card_id": "Clay Pit",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 of: Ore, Clay (choose freely each time it's used)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 1
+        }
+      },
+      {
+        "card_id": "Clay Pool",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Clay",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Excavation",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 of: Stone, Clay (choose freely each time it's used)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 1
+        }
+      },
+      {
+        "card_id": "Forest Cave",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 of: Wood, Ore (choose freely each time it's used)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 0,
+          "5": 1,
+          "6": 1,
+          "7": 1
+        }
+      },
+      {
+        "card_id": "Lumber Yard",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Wood",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Mine",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 of: Stone, Ore (choose freely each time it's used)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 1,
+          "7": 1
+        }
+      },
+      {
+        "card_id": "Ore Vein",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Ore",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Stone Pit",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Stone",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Timber Yard",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 of: Wood, Stone (choose freely each time it's used)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 1
+        }
+      },
+      {
+        "card_id": "Tree Farm",
+        "age": 1,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 of: Wood, Clay (choose freely each time it's used)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 1,
+          "7": 1
+        }
+      },
+      {
+        "card_id": "Glassworks",
+        "age": 1,
+        "color": "GREY",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Glass",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Loom",
+        "age": 1,
+        "color": "GREY",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Textile",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Press",
+        "age": 1,
+        "color": "GREY",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Papyrus",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "East Trading Post",
+        "age": 1,
+        "color": "YELLOW",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Buy Wood, Ore, Stone, Clay from your right-hand neighbor for 1 coin each (instead of 2)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [
+          "Forum"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Marketplace",
+        "age": 1,
+        "color": "YELLOW",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Buy Glass, Papyrus, Textile from either neighbor for 1 coin each (instead of 2)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [
+          "Caravansery"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Tavern",
+        "age": 1,
+        "color": "YELLOW",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Gain 5 coins immediately",
+        "simple_effects": {
+          "immediate_coins": 5
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "West Trading Post",
+        "age": 1,
+        "color": "YELLOW",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Buy Wood, Ore, Stone, Clay from your left-hand neighbor for 1 coin each (instead of 2)",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [
+          "Forum"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Altar",
+        "age": 1,
+        "color": "BLUE",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "2 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 2
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Temple"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Baths",
+        "age": 1,
+        "color": "BLUE",
+        "cost_text": "1 Stone",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "STONE": 1
+          }
+        },
+        "effect_text": "3 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 3
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Aqueduct"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Pawnshop",
+        "age": 1,
+        "color": "BLUE",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "3 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 3
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Theater",
+        "age": 1,
+        "color": "BLUE",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "2 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 2
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Statue"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Apothecary",
+        "age": 1,
+        "color": "GREEN",
+        "cost_text": "1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "Science symbol: Compass",
+        "simple_effects": {
+          "science_symbol": "COMPASS"
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Stables",
+          "Dispensary"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Scriptorium",
+        "age": 1,
+        "color": "GREEN",
+        "cost_text": "1 Papyrus",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "PAPYRUS": 1
+          }
+        },
+        "effect_text": "Science symbol: Tablet",
+        "simple_effects": {
+          "science_symbol": "TABLET"
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Courthouse",
+          "Library"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Workshop",
+        "age": 1,
+        "color": "GREEN",
+        "cost_text": "1 Glass",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "GLASS": 1
+          }
+        },
+        "effect_text": "Science symbol: Gear",
+        "simple_effects": {
+          "science_symbol": "GEAR"
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Archery Range",
+          "Laboratory"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Barracks",
+        "age": 1,
+        "color": "RED",
+        "cost_text": "1 Ore",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 1
+          }
+        },
+        "effect_text": "1 Military Shield",
+        "simple_effects": {
+          "shields": 1
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Guard Tower",
+        "age": 1,
+        "color": "RED",
+        "cost_text": "1 Clay",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "CLAY": 1
+          }
+        },
+        "effect_text": "1 Military Shield",
+        "simple_effects": {
+          "shields": 1
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Stockade",
+        "age": 1,
+        "color": "RED",
+        "cost_text": "1 Wood",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1
+          }
+        },
+        "effect_text": "1 Military Shield",
+        "simple_effects": {
+          "shields": 1
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      }
+    ],
+    "2": [
+      {
+        "card_id": "Brickyard",
+        "age": 2,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 2 Clay",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Foundry",
+        "age": 2,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 2 Ore",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Quarry",
+        "age": 2,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 2 Stone",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Sawmill",
+        "age": 2,
+        "color": "BROWN",
+        "cost_text": "1 coin",
+        "cost": {
+          "coins": 1,
+          "resources": {}
+        },
+        "effect_text": "Produces 2 Wood",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Glassworks",
+        "age": 2,
+        "color": "GREY",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Glass",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Loom",
+        "age": 2,
+        "color": "GREY",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Textile",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Press",
+        "age": 2,
+        "color": "GREY",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Produces 1 Papyrus",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Bazar",
+        "age": 2,
+        "color": "YELLOW",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Gain 2 coins for each Grey card on your own board, your left neighbor's board, and your right neighbor's board",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Caravansery",
+        "age": 2,
+        "color": "YELLOW",
+        "cost_text": "2 Wood",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 2
+          }
+        },
+        "effect_text": "Produces 1 of: Wood, Stone, Ore, Clay (choose freely each time it's used); (cannot be sold to neighbors via Trading Posts/Marketplace)",
+        "simple_effects": {},
+        "chain_from": [
+          "Marketplace"
+        ],
+        "chain_to": [
+          "Lighthouse"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 3,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "Forum",
+        "age": 2,
+        "color": "YELLOW",
+        "cost_text": "2 Clay",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "CLAY": 2
+          }
+        },
+        "effect_text": "Produces 1 of: Glass, Papyrus, Textile (choose freely each time it's used); (cannot be sold to neighbors via Trading Posts/Marketplace)",
+        "simple_effects": {},
+        "chain_from": [
+          "East Trading Post",
+          "West Trading Post"
+        ],
+        "chain_to": [
+          "Haven"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "Vineyard",
+        "age": 2,
+        "color": "YELLOW",
+        "cost_text": "Free",
+        "cost": {
+          "coins": 0,
+          "resources": {}
+        },
+        "effect_text": "Gain 1 coin for each Brown card on your own board, your left neighbor's board, and your right neighbor's board",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Aqueduct",
+        "age": 2,
+        "color": "BLUE",
+        "cost_text": "3 Stone",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "STONE": 3
+          }
+        },
+        "effect_text": "5 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 5
+        },
+        "chain_from": [
+          "Baths"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Courthouse",
+        "age": 2,
+        "color": "BLUE",
+        "cost_text": "2 Clay, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "CLAY": 2,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "4 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 4
+        },
+        "chain_from": [
+          "Scriptorium"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Statue",
+        "age": 2,
+        "color": "BLUE",
+        "cost_text": "1 Wood, 2 Ore",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "ORE": 2
+          }
+        },
+        "effect_text": "4 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 4
+        },
+        "chain_from": [
+          "Theater"
+        ],
+        "chain_to": [
+          "Gardens"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Temple",
+        "age": 2,
+        "color": "BLUE",
+        "cost_text": "1 Wood, 1 Clay, 1 Glass",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "CLAY": 1,
+            "GLASS": 1
+          }
+        },
+        "effect_text": "3 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 3
+        },
+        "chain_from": [
+          "Altar"
+        ],
+        "chain_to": [
+          "Pantheon"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Dispensary",
+        "age": 2,
+        "color": "GREEN",
+        "cost_text": "2 Ore, 1 Glass",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 2,
+            "GLASS": 1
+          }
+        },
+        "effect_text": "Science symbol: Compass",
+        "simple_effects": {
+          "science_symbol": "COMPASS"
+        },
+        "chain_from": [
+          "Apothecary"
+        ],
+        "chain_to": [
+          "Arena",
+          "Lodge"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Laboratory",
+        "age": 2,
+        "color": "GREEN",
+        "cost_text": "2 Clay, 1 Papyrus",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "CLAY": 2,
+            "PAPYRUS": 1
+          }
+        },
+        "effect_text": "Science symbol: Gear",
+        "simple_effects": {
+          "science_symbol": "GEAR"
+        },
+        "chain_from": [
+          "Workshop"
+        ],
+        "chain_to": [
+          "Siege Workshop",
+          "Observatory"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Library",
+        "age": 2,
+        "color": "GREEN",
+        "cost_text": "2 Stone, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "STONE": 2,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "Science symbol: Tablet",
+        "simple_effects": {
+          "science_symbol": "TABLET"
+        },
+        "chain_from": [
+          "Scriptorium"
+        ],
+        "chain_to": [
+          "Senate",
+          "University"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "School",
+        "age": 2,
+        "color": "GREEN",
+        "cost_text": "1 Wood, 1 Papyrus",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "PAPYRUS": 1
+          }
+        },
+        "effect_text": "Science symbol: Tablet",
+        "simple_effects": {
+          "science_symbol": "TABLET"
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Academy",
+          "Study"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Archery Range",
+        "age": 2,
+        "color": "RED",
+        "cost_text": "2 Wood, 1 Ore",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 2,
+            "ORE": 1
+          }
+        },
+        "effect_text": "2 Military Shields",
+        "simple_effects": {
+          "shields": 2
+        },
+        "chain_from": [
+          "Workshop"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Stables",
+        "age": 2,
+        "color": "RED",
+        "cost_text": "1 Wood, 1 Ore, 1 Clay",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "ORE": 1,
+            "CLAY": 1
+          }
+        },
+        "effect_text": "2 Military Shields",
+        "simple_effects": {
+          "shields": 2
+        },
+        "chain_from": [
+          "Apothecary"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Training Ground",
+        "age": 2,
+        "color": "RED",
+        "cost_text": "1 Wood, 2 Ore",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "ORE": 2
+          }
+        },
+        "effect_text": "2 Military Shields",
+        "simple_effects": {
+          "shields": 2
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Circus"
+        ],
+        "copies_by_players": {
+          "3": 0,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "Walls",
+        "age": 2,
+        "color": "RED",
+        "cost_text": "3 Stone",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "STONE": 3
+          }
+        },
+        "effect_text": "2 Military Shields",
+        "simple_effects": {
+          "shields": 2
+        },
+        "chain_from": [],
+        "chain_to": [
+          "Fortifications"
+        ],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      }
+    ],
+    "3": [
+      {
+        "card_id": "Arena",
+        "age": 3,
+        "color": "YELLOW",
+        "cost_text": "1 Ore, 2 Stone",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 1,
+            "STONE": 2
+          }
+        },
+        "effect_text": "Gain 3 coins and 1 Victory Point for each built Wonder stage on your own board",
+        "simple_effects": {},
+        "chain_from": [
+          "Dispensary"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "Chamber of Commerce",
+        "age": 3,
+        "color": "YELLOW",
+        "cost_text": "2 Clay, 1 Papyrus",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "CLAY": 2,
+            "PAPYRUS": 1
+          }
+        },
+        "effect_text": "Gain 2 coins and 2 Victory Points for each Grey card on your own board",
+        "simple_effects": {},
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Haven",
+        "age": 3,
+        "color": "YELLOW",
+        "cost_text": "1 Wood, 1 Ore, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "ORE": 1,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "Gain 1 coin and 1 Victory Point for each Brown card on your own board",
+        "simple_effects": {},
+        "chain_from": [
+          "Forum"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Lighthouse",
+        "age": 3,
+        "color": "YELLOW",
+        "cost_text": "1 Stone, 1 Glass",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "STONE": 1,
+            "GLASS": 1
+          }
+        },
+        "effect_text": "Gain 1 coin and 1 Victory Point for each Yellow card on your own board",
+        "simple_effects": {},
+        "chain_from": [
+          "Caravansery"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Gardens",
+        "age": 3,
+        "color": "BLUE",
+        "cost_text": "1 Wood, 2 Clay",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "CLAY": 2
+          }
+        },
+        "effect_text": "5 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 5
+        },
+        "chain_from": [
+          "Statue"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Palace",
+        "age": 3,
+        "color": "BLUE",
+        "cost_text": "1 Wood, 1 Ore, 1 Stone, 1 Clay, 1 Glass, 1 Papyrus, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "ORE": 1,
+            "STONE": 1,
+            "CLAY": 1,
+            "GLASS": 1,
+            "PAPYRUS": 1,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "8 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 8
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Pantheon",
+        "age": 3,
+        "color": "BLUE",
+        "cost_text": "1 Ore, 2 Clay, 1 Glass, 1 Papyrus, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 1,
+            "CLAY": 2,
+            "GLASS": 1,
+            "PAPYRUS": 1,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "7 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 7
+        },
+        "chain_from": [
+          "Temple"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Senate",
+        "age": 3,
+        "color": "BLUE",
+        "cost_text": "2 Wood, 1 Ore, 1 Stone",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 2,
+            "ORE": 1,
+            "STONE": 1
+          }
+        },
+        "effect_text": "6 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 6
+        },
+        "chain_from": [
+          "Library"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Town Hall",
+        "age": 3,
+        "color": "BLUE",
+        "cost_text": "1 Ore, 2 Stone, 1 Glass",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 1,
+            "STONE": 2,
+            "GLASS": 1
+          }
+        },
+        "effect_text": "6 Victory Points (fixed)",
+        "simple_effects": {
+          "fixed_vp": 6
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 3,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "Academy",
+        "age": 3,
+        "color": "GREEN",
+        "cost_text": "3 Stone, 1 Glass",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "STONE": 3,
+            "GLASS": 1
+          }
+        },
+        "effect_text": "Science symbol: Compass",
+        "simple_effects": {
+          "science_symbol": "COMPASS"
+        },
+        "chain_from": [
+          "School"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Lodge",
+        "age": 3,
+        "color": "GREEN",
+        "cost_text": "2 Clay, 1 Papyrus, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "CLAY": 2,
+            "PAPYRUS": 1,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "Science symbol: Compass",
+        "simple_effects": {
+          "science_symbol": "COMPASS"
+        },
+        "chain_from": [
+          "Dispensary"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Observatory",
+        "age": 3,
+        "color": "GREEN",
+        "cost_text": "2 Ore, 1 Glass, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 2,
+            "GLASS": 1,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "Science symbol: Gear",
+        "simple_effects": {
+          "science_symbol": "GEAR"
+        },
+        "chain_from": [
+          "Laboratory"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Study",
+        "age": 3,
+        "color": "GREEN",
+        "cost_text": "1 Wood, 1 Papyrus, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "PAPYRUS": 1,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "Science symbol: Gear",
+        "simple_effects": {
+          "science_symbol": "GEAR"
+        },
+        "chain_from": [
+          "School"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "University",
+        "age": 3,
+        "color": "GREEN",
+        "cost_text": "2 Wood, 1 Glass, 1 Papyrus",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 2,
+            "GLASS": 1,
+            "PAPYRUS": 1
+          }
+        },
+        "effect_text": "Science symbol: Tablet",
+        "simple_effects": {
+          "science_symbol": "TABLET"
+        },
+        "chain_from": [
+          "Library"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Arsenal",
+        "age": 3,
+        "color": "RED",
+        "cost_text": "2 Wood, 1 Ore, 1 Textile",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 2,
+            "ORE": 1,
+            "TEXTILE": 1
+          }
+        },
+        "effect_text": "3 Military Shields",
+        "simple_effects": {
+          "shields": 3
+        },
+        "chain_from": [],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 2,
+          "5": 2,
+          "6": 2,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "Circus",
+        "age": 3,
+        "color": "RED",
+        "cost_text": "1 Ore, 3 Stone",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 1,
+            "STONE": 3
+          }
+        },
+        "effect_text": "3 Military Shields",
+        "simple_effects": {
+          "shields": 3
+        },
+        "chain_from": [
+          "Training Ground"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 0,
+          "4": 1,
+          "5": 2,
+          "6": 3,
+          "7": 3
+        }
+      },
+      {
+        "card_id": "Fortifications",
+        "age": 3,
+        "color": "RED",
+        "cost_text": "3 Ore, 1 Stone",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "ORE": 3,
+            "STONE": 1
+          }
+        },
+        "effect_text": "3 Military Shields",
+        "simple_effects": {
+          "shields": 3
+        },
+        "chain_from": [
+          "Walls"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 1,
+          "6": 1,
+          "7": 2
+        }
+      },
+      {
+        "card_id": "Siege Workshop",
+        "age": 3,
+        "color": "RED",
+        "cost_text": "1 Wood, 3 Clay",
+        "cost": {
+          "coins": 0,
+          "resources": {
+            "WOOD": 1,
+            "CLAY": 3
+          }
+        },
+        "effect_text": "3 Military Shields",
+        "simple_effects": {
+          "shields": 3
+        },
+        "chain_from": [
+          "Laboratory"
+        ],
+        "chain_to": [],
+        "copies_by_players": {
+          "3": 1,
+          "4": 1,
+          "5": 2,
+          "6": 2,
+          "7": 2
+        }
+      }
+    ]
+  },
+  "guilds": [
+    {
+      "card_id": "Builders Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "2 Stone, 2 Clay, 1 Glass",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "STONE": 2,
+          "CLAY": 2,
+          "GLASS": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each built Wonder stage on your left neighbor's board, your own board, and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Craftsmens Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "2 Ore, 2 Stone",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "ORE": 2,
+          "STONE": 2
+        }
+      },
+      "effect_text": "Gain 2 Victory Points for each Grey card on your left neighbor's board and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Magistrates Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "3 Wood, 1 Stone, 1 Textile",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "WOOD": 3,
+          "STONE": 1,
+          "TEXTILE": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each Blue card on your left neighbor's board and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Philosophers Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "3 Clay, 1 Papyrus, 1 Textile",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "CLAY": 3,
+          "PAPYRUS": 1,
+          "TEXTILE": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each Green card on your left neighbor's board and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Scientists Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "2 Wood, 2 Ore, 1 Papyrus",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "WOOD": 2,
+          "ORE": 2,
+          "PAPYRUS": 1
+        }
+      },
+      "effect_text": "Science symbol: player's choice (any one symbol)",
+      "simple_effects": {
+        "science_wildcard": true
+      },
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Shipowners Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "3 Wood, 1 Glass, 1 Papyrus",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "WOOD": 3,
+          "GLASS": 1,
+          "PAPYRUS": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each Brown, Grey, Purple card on your own board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Spies Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "3 Clay, 1 Glass",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "CLAY": 3,
+          "GLASS": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each Red card on your left neighbor's board and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Strategists Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "2 Ore, 1 Stone, 1 Textile",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "ORE": 2,
+          "STONE": 1,
+          "TEXTILE": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each Military Defeat token on your left neighbor's board and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Traders Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "1 Glass, 1 Papyrus, 1 Textile",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "GLASS": 1,
+          "PAPYRUS": 1,
+          "TEXTILE": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each Yellow card on your left neighbor's board and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    },
+    {
+      "card_id": "Workers Guild",
+      "age": 3,
+      "color": "PURPLE",
+      "cost_text": "1 Wood, 2 Ore, 1 Stone, 1 Clay",
+      "cost": {
+        "coins": 0,
+        "resources": {
+          "WOOD": 1,
+          "ORE": 2,
+          "STONE": 1,
+          "CLAY": 1
+        }
+      },
+      "effect_text": "Gain 1 Victory Point for each Brown card on your left neighbor's board and your right neighbor's board",
+      "simple_effects": {},
+      "chain_from": [],
+      "chain_to": []
+    }
+  ],
+  "wonders": {
+    "Alexandria": {
+      "A": {
+        "starting_resource": "GLASS",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "2 Ore",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "ORE": 2
+              }
+            },
+            "effect_text": "Produces 1 of: Wood, Stone, Ore, Clay (choose freely each time it's used); (cannot be sold to neighbors)",
+            "simple_effects": {}
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "2 Glass",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "GLASS": 2
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      },
+      "B": {
+        "starting_resource": "GLASS",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Clay",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 2
+              }
+            },
+            "effect_text": "Produces 1 of: Wood, Stone, Ore, Clay (choose freely each time it's used); (cannot be sold to neighbors)",
+            "simple_effects": {}
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "2 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2
+              }
+            },
+            "effect_text": "Produces 1 of: Glass, Papyrus, Textile (choose freely each time it's used); (cannot be sold to neighbors)",
+            "simple_effects": {}
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "3 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 3
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      }
+    },
+    "Babylon": {
+      "A": {
+        "starting_resource": "CLAY",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Clay",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "3 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 3
+              }
+            },
+            "effect_text": "Science symbol: player's choice (any one symbol)",
+            "simple_effects": {
+              "science_wildcard": true
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "4 Clay",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 4
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      },
+      "B": {
+        "starting_resource": "CLAY",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "1 Clay, 1 Textile",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 1,
+                "TEXTILE": 1
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "2 Wood, 1 Glass",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2,
+                "GLASS": 1
+              }
+            },
+            "effect_text": "At the end of this Age, instead of discarding your final unplayed card (Section 7.8, Turn 6), you may build it for free.",
+            "simple_effects": {}
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "3 Clay, 1 Papyrus",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 3,
+                "PAPYRUS": 1
+              }
+            },
+            "effect_text": "Science symbol: player's choice (any one symbol)",
+            "simple_effects": {
+              "science_wildcard": true
+            }
+          }
+        ]
+      }
+    },
+    "Ephesos": {
+      "A": {
+        "starting_resource": "PAPYRUS",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "2 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2
+              }
+            },
+            "effect_text": "Gain 9 coins immediately",
+            "simple_effects": {
+              "immediate_coins": 9
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "2 Papyrus",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "PAPYRUS": 2
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      },
+      "B": {
+        "starting_resource": "PAPYRUS",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 2
+              }
+            },
+            "effect_text": "2 Victory Points (fixed, scored in Section 7.11's Wonder category); Gain 4 coins immediately",
+            "simple_effects": {
+              "fixed_vp": 2,
+              "immediate_coins": 4
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "2 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category); Gain 4 coins immediately",
+            "simple_effects": {
+              "fixed_vp": 3,
+              "immediate_coins": 4
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "1 Glass, 1 Papyrus, 1 Textile",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "GLASS": 1,
+                "PAPYRUS": 1,
+                "TEXTILE": 1
+              }
+            },
+            "effect_text": "5 Victory Points (fixed, scored in Section 7.11's Wonder category); Gain 4 coins immediately",
+            "simple_effects": {
+              "fixed_vp": 5,
+              "immediate_coins": 4
+            }
+          }
+        ]
+      }
+    },
+    "Gizah": {
+      "A": {
+        "starting_resource": "STONE",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "3 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 3
+              }
+            },
+            "effect_text": "5 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 5
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "4 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 4
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      },
+      "B": {
+        "starting_resource": "STONE",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "3 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 3
+              }
+            },
+            "effect_text": "5 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 5
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "3 Clay",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 3
+              }
+            },
+            "effect_text": "5 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 5
+            }
+          },
+          {
+            "stage_index": 4,
+            "cost_text": "4 Stone, 1 Papyrus",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 4,
+                "PAPYRUS": 1
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      }
+    },
+    "Halikarnassus": {
+      "A": {
+        "starting_resource": "TEXTILE",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Clay",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "3 Ore",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "ORE": 3
+              }
+            },
+            "effect_text": "Immediately take one card from the discard pile (any card discarded by any peer so far this game, from any Age) and build it for free, ignoring its printed cost and any chain relationship. Usable once, when this stage is completed.",
+            "simple_effects": {}
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "2 Textile",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "TEXTILE": 2
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      },
+      "B": {
+        "starting_resource": "TEXTILE",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Ore",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "ORE": 2
+              }
+            },
+            "effect_text": "2 Victory Points (fixed, scored in Section 7.11's Wonder category); Immediately take one card from the discard pile (any card discarded by any peer so far this game, from any Age) and build it for free, ignoring its printed cost and any chain relationship. Usable once, when this stage is completed.",
+            "simple_effects": {
+              "fixed_vp": 2
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "3 Clay",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 3
+              }
+            },
+            "effect_text": "1 Victory Point (fixed, scored in Section 7.11's Wonder category); Immediately take one card from the discard pile (any card discarded by any peer so far this game, from any Age) and build it for free, ignoring its printed cost and any chain relationship. Usable once, when this stage is completed.",
+            "simple_effects": {
+              "fixed_vp": 1
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "1 Glass, 1 Papyrus, 1 Textile",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "GLASS": 1,
+                "PAPYRUS": 1,
+                "TEXTILE": 1
+              }
+            },
+            "effect_text": "Immediately take one card from the discard pile (any card discarded by any peer so far this game, from any Age) and build it for free, ignoring its printed cost and any chain relationship. Usable once, when this stage is completed.",
+            "simple_effects": {}
+          }
+        ]
+      }
+    },
+    "Olympia": {
+      "A": {
+        "starting_resource": "WOOD",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "2 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 2
+              }
+            },
+            "effect_text": "Once per Age, build one card from your hand as a structure, ignoring its printed resource/coin cost entirely (still counts as that Age's turn action and is still announced as a BUILD with cost_paid all-zero).",
+            "simple_effects": {}
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "2 Ore",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "ORE": 2
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      },
+      "B": {
+        "starting_resource": "WOOD",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2
+              }
+            },
+            "effect_text": "Buy Wood, Ore, Stone, Clay from left neighbor or right neighbor for 1 coin each (instead of 2) — Section 7.9",
+            "simple_effects": {}
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "2 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 2
+              }
+            },
+            "effect_text": "5 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 5
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "2 Ore, 1 Textile",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "ORE": 2,
+                "TEXTILE": 1
+              }
+            },
+            "effect_text": "At the end of the game, choose one Guild (purple) card built by either neighbor and score it as if you had built it yourself, in addition to that neighbor's own scoring of it (Section 7.11, Guilds category).",
+            "simple_effects": {}
+          }
+        ]
+      }
+    },
+    "Rhodos": {
+      "A": {
+        "starting_resource": "ORE",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "2 Wood",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "WOOD": 2
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "3 Clay",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "CLAY": 3
+              }
+            },
+            "effect_text": "2 Military Shields",
+            "simple_effects": {
+              "shields": 2
+            }
+          },
+          {
+            "stage_index": 3,
+            "cost_text": "4 Ore",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "ORE": 4
+              }
+            },
+            "effect_text": "7 Victory Points (fixed, scored in Section 7.11's Wonder category)",
+            "simple_effects": {
+              "fixed_vp": 7
+            }
+          }
+        ]
+      },
+      "B": {
+        "starting_resource": "ORE",
+        "stages": [
+          {
+            "stage_index": 1,
+            "cost_text": "3 Stone",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "STONE": 3
+              }
+            },
+            "effect_text": "3 Victory Points (fixed, scored in Section 7.11's Wonder category); 1 Military Shield; Gain 3 coins immediately",
+            "simple_effects": {
+              "fixed_vp": 3,
+              "shields": 1,
+              "immediate_coins": 3
+            }
+          },
+          {
+            "stage_index": 2,
+            "cost_text": "4 Ore",
+            "cost": {
+              "coins": 0,
+              "resources": {
+                "ORE": 4
+              }
+            },
+            "effect_text": "4 Victory Points (fixed, scored in Section 7.11's Wonder category); 1 Military Shield; Gain 4 coins immediately",
+            "simple_effects": {
+              "fixed_vp": 4,
+              "shields": 1,
+              "immediate_coins": 4
+            }
+          }
+        ]
+      }
+    }
+  }
+}
