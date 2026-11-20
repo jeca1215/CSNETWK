@@ -110,6 +110,141 @@ def deal_age(db, age, player_count, seed):
     return deck, hands, fingerprint
 
 
+# Added by Member 2 - Yessica: stricter database checks and card lookups.
+
+AGES = (1, 2, 3)
+PLAYER_COUNTS = (3, 4, 5, 6, 7)
+HAND_SIZE = 7
+RESOURCES = ("WOOD", "ORE", "STONE", "CLAY", "GLASS", "PAPYRUS", "TEXTILE")
+CARD_COLORS = ("BROWN", "GREY", "BLUE", "YELLOW", "GREEN", "RED", "PURPLE")
+
+
+def _is_count(value):
+    return type(value) is int and value >= 0
+
+
+def validate_database_strict(db):
+    """Check every property the deck builder and draft engine rely on.
+
+    Returns a list of problem strings (empty list == valid). Kept separate from
+    load_database() so the original loader's behaviour is unchanged.
+    """
+    problems = []
+    if sorted(db.get("resource_names", [])) != sorted(RESOURCES):
+        problems.append("resource_names must be exactly {}".format(RESOURCES))
+
+    age_cards = db.get("age_cards", {})
+    for age in AGES:
+        cards = age_cards.get(str(age))
+        if not isinstance(cards, list) or not cards:
+            problems.append("age_cards[{}] missing or empty".format(age))
+            continue
+        seen = set()
+        for card in cards:
+            cid = card.get("card_id")
+            where = "Age {} card {!r}".format(age, cid)
+            if not isinstance(cid, str) or not cid or cid != cid.strip():
+                problems.append(where + ": bad card_id")
+                continue
+            if cid in seen:
+                problems.append(where + ": duplicate card_id within the Age")
+            seen.add(cid)
+            if card.get("age") != age:
+                problems.append(where + ": 'age' field disagrees with section")
+            if card.get("color") not in CARD_COLORS or card.get("color") == "PURPLE":
+                problems.append(where + ": invalid color for an Age card")
+            copies = card.get("copies_by_players", {})
+            for n in PLAYER_COUNTS:
+                if not _is_count(copies.get(str(n))):
+                    problems.append(where + ": copies_by_players[{}] missing/invalid".format(n))
+            cost = card.get("cost", {})
+            if not _is_count(cost.get("coins")):
+                problems.append(where + ": cost.coins missing/invalid")
+            for res, qty in cost.get("resources", {}).items():
+                if res not in RESOURCES or not _is_count(qty):
+                    problems.append(where + ": bad cost resource {}={}".format(res, qty))
+            for key in ("chain_from", "chain_to"):
+                if not isinstance(card.get(key), list):
+                    problems.append(where + ": {} must be a list".format(key))
+
+    guilds = db.get("guilds", [])
+    guild_ids = [g.get("card_id") for g in guilds]
+    if len(guilds) != 10 or len(set(guild_ids)) != 10:
+        problems.append("guilds must contain 10 distinct cards")
+    age3_ids = {c.get("card_id") for c in age_cards.get("3", [])}
+    for guild in guilds:
+        cid = guild.get("card_id")
+        if guild.get("color") != "PURPLE" or guild.get("age") != 3:
+            problems.append("Guild {!r}: must be PURPLE and age 3".format(cid))
+        if "copies_by_players" in guild:
+            problems.append("Guild {!r}: guilds are selected by seed, not copy tables".format(cid))
+        if cid in age3_ids:
+            problems.append("Guild {!r}: collides with an Age III card_id".format(cid))
+
+    # Deck sizes: Ages I/II are exactly 7k; Age III is 7k minus the k+2 Guilds.
+    for n in PLAYER_COUNTS:
+        for age in AGES:
+            total = sum(c.get("copies_by_players", {}).get(str(n), 0)
+                        for c in age_cards.get(str(age), []))
+            expected = HAND_SIZE * n - (n + 2 if age == 3 else 0)
+            if total != expected:
+                problems.append("{} players Age {}: {} non-guild cards, expected {}".format(
+                    n, age, total, expected))
+
+    wonders = db.get("wonders", {})
+    if len(wonders) != 7:
+        problems.append("wonders must contain 7 boards")
+    for name, sides in wonders.items():
+        for side in ("A", "B"):
+            stages = sides.get(side, {}).get("stages")
+            if not isinstance(stages, list) or not stages:
+                problems.append("Wonder {} side {}: no stages".format(name, side))
+                continue
+            indices = [s.get("stage_index") for s in stages]
+            if indices != list(range(1, len(stages) + 1)):
+                problems.append("Wonder {} side {}: stage_index must be 1..n".format(name, side))
+    return problems
+
+
+def load_database_strict(path=DATABASE_PATH):
+    """load_database() plus validate_database_strict(); raises on any problem."""
+    db = load_database(path)
+    problems = validate_database_strict(db)
+    if problems:
+        raise ValueError("Invalid 7WD card database:\n  " + "\n  ".join(problems))
+    return db
+
+
+def card_index(db):
+    """Map (age, card_id) -> card record.
+
+    card_id alone is NOT unique across Ages (Glassworks, Loom and Press appear
+    in both Age I and Age II), so lookups must always include the Age.
+    """
+    index = {}
+    for age in AGES:
+        for card in db["age_cards"][str(age)]:
+            index[(age, card["card_id"])] = card
+    for guild in db["guilds"]:
+        index[(3, guild["card_id"])] = guild
+    return index
+
+
+def age_card_ids(db, age):
+    """Every card_id that may legally appear in an Age's deck (any player count)."""
+    ids = {card["card_id"] for card in db["age_cards"][str(age)]}
+    if age == 3:
+        ids.update(guild["card_id"] for guild in db["guilds"])
+    return frozenset(ids)
+
+
+def seat_hand(deck, seat):
+    """RFC 7.7: seat i receives the i-th consecutive 7-card slice of the deck."""
+    if not 0 <= seat < len(deck) // HAND_SIZE:
+        raise ValueError("Seat {} out of range".format(seat))
+    return list(deck[seat * HAND_SIZE:(seat + 1) * HAND_SIZE])
+
+
 if __name__ == "__main__":
     database = load_database()
     sample_seed = bytes(32)  # Testing only. Real game uses commit/reveal seed.
