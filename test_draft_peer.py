@@ -24,6 +24,16 @@ def make_peer(rules=None):
     peer.rules = rules or PendingMember3Rules()
     peer.engine = None
     peer.early_messages = []
+    # Initialize the shared message-handler registry
+    peer.message_handlers = {}
+
+    # Register Member 2 and Member 3 message types
+    for msg_type in peer.owned_types():
+        peer.register_handler(
+            msg_type,
+            lambda peer_id, payload, t=msg_type:
+                peer.dispatch(peer_id, t, payload)
+        )
     peer.sent = []
     peer.transmit = lambda pid, t, p, seq, flags=0, ack=0: peer.sent.append((pid, t, p, seq, flags, ack))
     return peer

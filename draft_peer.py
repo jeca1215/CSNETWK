@@ -61,6 +61,13 @@ class DraftPeer(DealLobbyPeer):
         self.rules = rules or PendingMember3Rules()
         self.engine = None
         self.early_messages = []      # draft messages that arrive before we're set up
+        # Register drafting and game-rule messages
+        for msg_type in self.owned_types():
+            self.register_handler(
+                msg_type,
+                lambda peer_id, payload, t=msg_type:
+                    self.dispatch(peer_id, t, payload)
+            )
 
     # setup: runs on Member 1's network thread once RING_CONFIRMs agree
     def print_final_setup(self):
@@ -90,34 +97,8 @@ class DraftPeer(DealLobbyPeer):
         return DRAFT_MESSAGE_TYPES | self.rules.message_types()
 
     def handle_message(self, message, source_address):
-        msg_type = message["message_type"]
-        flags = message["flags"]
-        seq = message["sequence_number"]
-        if (flags & FLAG_ACK and seq == 0) or msg_type not in self.owned_types():
-            return super().handle_message(message, source_address)   # Member 1
-
-        if message["session_id"] != self.lobby_id.hex():
-            return
-        peer_id = message["sender_id"]
-        ch = self.channels.get(peer_id)
-        if ch is None or source_address != ch["address"]:
-            self.log("[IGNORED] draft message from unexpected peer/address", peer_id, source_address)
-            return
-        self.log("[RECEIVED] from {} ({}) type=0x{:02x} seq={} ack={} flags=0x{:02x} payload={}".format(
-            ch["name"], peer_id, msg_type, seq, message["ack_number"], flags, message["payload"]))
-        if flags & FLAG_ACK:
-            self.process_ack(peer_id, message["ack_number"])   # piggy-backed ACK
-        if seq < ch["expected_seq"]:
-            self.log("[DUPLICATE] From peer {} seq={}".format(peer_id, seq))
-            self.send_transport_ack(peer_id, ch["expected_seq"] - 1, msg_type)
-            return
-        if seq > ch["expected_seq"]:
-            self.log("[OUT OF ORDER] From peer {} seq={}".format(peer_id, seq))
-            self.send_transport_ack(peer_id, ch["expected_seq"] - 1, msg_type)
-            return
-        ch["expected_seq"] += 1
-        self.send_transport_ack(peer_id, seq, msg_type)
-        self.dispatch(peer_id, msg_type, message["payload"])
+        """Use Member 1's shared reliable UDP receiver."""
+        return super().handle_message(message, source_address)
 
     def dispatch(self, peer_id, msg_type, payload):
         if self.engine is None:
