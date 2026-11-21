@@ -51,6 +51,30 @@ class SeedLobbyPeer(HelloLobbyPeer):
         self.barrier_started = None
         self.seed_finished = False
         self.failed_ceremony = False
+        self.message_handlers = {}
+
+    def register_handler(self, message_type, handler):
+        """Register a handler for a game message type."""
+    
+        if not callable(handler):
+            raise TypeError("Message handler must be callable")
+
+        if message_type in (
+            HELLO, HELLO_ACK,
+            SEED_COMMIT, SEED_REVEAL,
+            RING_CONFIRM, ERROR
+        ):
+            raise ValueError(
+                "Message type 0x{:02x} is reserved".format(message_type)
+            )
+
+        if message_type in self.message_handlers:
+            raise ValueError(
+                "Message type 0x{:02x} already registered".format(message_type)
+            )
+
+        self.message_handlers[message_type] = handler
+
 
     def broadcast_reliable(self, message_type, payload):
         """One reliable message on every other peer's UDP channel."""
@@ -114,8 +138,9 @@ class SeedLobbyPeer(HelloLobbyPeer):
             ch["name"], peer_id, msg_type, seq, message["ack_number"], flags, payload))
 
         if msg_type not in (SEED_COMMIT, SEED_REVEAL, RING_CONFIRM, ERROR):
-            self.log("[IGNORED] Out-of-phase/unknown game message type", msg_type)
-            return
+            if msg_type not in self.message_handlers:
+                self.log("[IGNORED] Unknown game message type", msg_type)
+                return
         if seq < ch["expected_seq"]:
             self.log("[DUPLICATE] From peer {} seq={}".format(peer_id, seq))
             self.send_transport_ack(peer_id, ch["expected_seq"] - 1, msg_type)
@@ -177,6 +202,10 @@ class SeedLobbyPeer(HelloLobbyPeer):
             self.failed_ceremony = True
             self.seed_phase = "ERROR"
             print("[ERROR] Report from peer {}: {}".format(peer_id, payload), flush=True)
+        else:
+            handler = self.message_handlers.get(msg_type)
+            if handler is not None:
+                handler(peer_id, payload)
 
     def check_seed_progress(self):
         if self.seed_phase not in ("COMMITTING", "REVEALING", "CONFIRMING"):
