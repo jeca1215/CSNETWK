@@ -42,6 +42,8 @@ class Member3Rules(GameRulesInterface):
         self._clock = clock
         self.on_resource_timeout = on_resource_timeout   # Member 4 can use this: (seat, detail)
         self.ctx = None
+        # play.py asks game_over while we are still in the lobby, before attach() runs
+        self.game_end_sent = False
 
     # ------------------------------------------------------------------
     # setup
@@ -656,6 +658,8 @@ class Member3Rules(GameRulesInterface):
     def tick(self):
         """Checks the AGE_END and SCORE_REPORT timeouts. The engine calls this
         through age_end_complete/poll_resolve, and play.py calls it every loop."""
+        if self.ctx is None:
+            return      # not attached yet (still in the lobby)
         now = self.clock()
         for age in self.age_end_started:
             missing = self.live() - set(self.age_end_rx[age])

@@ -283,6 +283,13 @@ class TradingScenarioTests(unittest.TestCase):
         self.assertTrue(r.free_ok(0, 2))                                   # refreshed in Age II
 
 
+class BeforeAttachTests(unittest.TestCase):
+    def test_safe_to_ask_game_over_and_tick_during_lobby(self):
+        rules = Member3Rules()          # play.py does this before the draft starts
+        self.assertFalse(rules.game_over)
+        rules.tick()
+
+
 class CoinEffectTests(unittest.TestCase):
     def test_stage_and_card_coin_gains_applied_once_at_turn_end(self):
         wonders = {0: ("Ephesos", "A"), 1: ("Rhodos", "A"), 2: ("Alexandria", "A")}
