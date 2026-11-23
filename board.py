@@ -1,25 +1,20 @@
-"""Player boards, resource payment and build validation (RFC 7WD-1 7.8-7.9).
+"""Player boards, paying for cards, and checking builds (RFC 7WD-1 7.8-7.9).
 Member 3
 
-Everything here is a pure function of public information (the Public Log), so
-every peer reaches the same answer. Used twice:
-  * by the BUYER to pick the cheapest payment (choose_build_payment), and
-  * by every RECEIVER to check an announced payment (check_build).
+Everything here only uses public information (the Public Log), so every peer
+gets the same answer. It is used in two places:
+  * the BUYER uses choose_build_payment() to find the cheapest way to pay
+  * every RECEIVER uses check_build() to check what the buyer announced
 """
 
-import functools
-from collections import Counter
-from dataclasses import dataclass, field
-from typing import Dict, Optional
-
-STARTING_COINS = 3     # not in the RFC; physical-game value (assumption, documented)
-DISCARD_COINS = 3      # RFC 7.8 / Section 3
+STARTING_COINS = 3     # the RFC does not say; this is the real game's value
+DISCARD_COINS = 3
 BASE_PRICE = 2
-INF = 10 ** 9
+TOO_BIG = 10 ** 9      # "impossible" cost
 
 
 class Board:
-    """One peer's tableau. `built` holds card names in build order."""
+    """One player's board. 'built' is a list of card names in build order."""
 
     def __init__(self, seat, wonder_name, side, catalog, coins=STARTING_COINS):
         self.seat = seat
@@ -33,7 +28,6 @@ class Board:
         self.built_set = set()
         self.stages_built = 0
 
-    # mutation
     def add_card(self, card_id):
         self.built.append(card_id)
         self.built_set.add(card_id)
@@ -41,219 +35,313 @@ class Board:
     def add_stage(self):
         self.stages_built += 1
 
-    # derived facts
     def next_stage(self):
-        return self.stages[self.stages_built] if self.stages_built < len(self.stages) else None
+        if self.stages_built < len(self.stages):
+            return self.stages[self.stages_built]
+        return None
 
     def effects(self):
-        out = [self.cat.card(c).effect for c in self.built]
-        out.extend(s.effect for s in self.stages[:self.stages_built])
-        return out
+        """Effects of every built card and every built Wonder stage."""
+        result = []
+        for name in self.built:
+            result.append(self.cat.card(name).effect)
+        for stage in self.stages[:self.stages_built]:
+            result.append(stage.effect)
+        return result
 
     def slots(self, sellable_only=False):
-        """Every producible unit: the Wonder's start resource, then cards and stages."""
-        out = [(self.start_resource,)]
-        for e in self.effects():
-            if e.slots and (e.sellable or not sellable_only):
-                out.extend(e.slots)
-        return out
+        """Every unit this board can produce. Each unit is a tuple of the
+        resources it can be (a normal unit has one, a 'choose' unit has several)."""
+        result = [(self.start_resource,)]
+        for effect in self.effects():
+            if sellable_only and not effect.sellable:
+                continue
+            for slot in effect.slots:
+                result.append(slot)
+        return result
 
     def count_color(self, color):
-        return sum(1 for c in self.built if self.cat.card(c).color == color)
+        count = 0
+        for name in self.built:
+            if self.cat.card(name).color == color:
+                count += 1
+        return count
 
     def shields(self):
-        return sum(e.shields for e in self.effects())
+        total = 0
+        for effect in self.effects():
+            total += effect.shields
+        return total
 
     def has_free_build(self):
-        return any(e.free_build for e in self.effects())
+        for effect in self.effects():
+            if effect.free_build:
+                return True
+        return False
 
     def price(self, resource, direction):
-        """Coins per unit this board pays when buying `resource` from `direction`
-        ('L' or 'R'). Qualifying for several discounts still gives 1 (RFC 7.9)."""
-        for e in self.effects():
-            for dirs, resources in e.discounts:
-                if direction in dirs and resource in resources:
+        """Coins this board pays per unit of `resource` bought from `direction`
+        ('L' or 'R'). It is 1 if any discount applies, otherwise 2."""
+        for effect in self.effects():
+            for directions, resources in effect.discounts:
+                if direction in directions and resource in resources:
                     return 1
         return BASE_PRICE
 
     def production_text(self):
         parts = []
-        for opts in self.slots():
-            parts.append("/".join(opts))
+        for slot in self.slots():
+            parts.append("/".join(slot))
         return ", ".join(parts)
 
 
-# Assignment solver
+def count_units(resources):
+    """['ORE', 'ORE', 'CLAY'] -> {'ORE': 2, 'CLAY': 1}"""
+    counts = {}
+    for r in resources:
+        counts[r] = counts.get(r, 0) + 1
+    return counts
 
-def _solve(units, slots):
-    """Cheapest way to give every unit its own slot.
-    slots: list of (tag, options, price_by_resource). Tag 'O' (own) costs 0.
-    Returns (cost, assignment) with assignment[i] = slot index of unit i,
-    or (INF, None) if impossible."""
-    n = len(units)
 
-    @functools.lru_cache(maxsize=None)
-    def go(i, used):
-        if i == n:
-            return 0, ()
-        best = (INF, None)
-        seen = set()
-        for j, (tag, opts, prices) in enumerate(slots):
-            if (used >> j) & 1 or units[i] not in opts:
+def expand(needed):
+    """{'ORE': 2, 'CLAY': 1} -> ['CLAY', 'ORE', 'ORE'] (sorted so it is predictable)"""
+    units = []
+    for resource in sorted(needed):
+        for i in range(needed[resource]):
+            units.append(resource)
+    return units
+
+
+def solve(units, slots):
+    """Give every unit its own slot at the lowest price.
+
+    slots is a list of (owner, options, prices). owner 'O' means our own
+    production (free); 'L' / 'R' means a neighbour (costs prices[resource]).
+    Returns (cost, list of slot numbers) or (TOO_BIG, None) if impossible."""
+    saved = {}
+
+    def try_from(i, used):
+        if i == len(units):
+            return 0, []
+        key = (i, used)
+        if key in saved:
+            return saved[key]
+
+        best_cost = TOO_BIG
+        best_choice = None
+        tried = []          # skip slots that are identical to one we already tried
+        for j in range(len(slots)):
+            owner, options, prices = slots[j]
+            if j in used or units[i] not in options:
                 continue
-            p = 0 if tag == "O" else prices[units[i]]
-            sig = (tag, opts, p)
-            if sig in seen:
+            price = 0
+            if owner != "O":
+                price = prices[units[i]]
+            look = (owner, options, price)
+            if look in tried:
                 continue
-            seen.add(sig)
-            cost, rest = go(i + 1, used | (1 << j))
-            if rest is not None and cost + p < best[0]:
-                best = (cost + p, (j,) + rest)
-        return best
+            tried.append(look)
 
-    return go(0, 0)
+            cost, rest = try_from(i + 1, used | frozenset([j]))
+            if rest is not None and cost + price < best_cost:
+                best_cost = cost + price
+                best_choice = [j] + rest
+
+        saved[key] = (best_cost, best_choice)
+        return saved[key]
+
+    return try_from(0, frozenset())
 
 
 def can_cover(needed, slots):
-    """True if every needed unit gets its own distinct slot (all free)."""
-    units = sorted(Counter(needed).elements())
-    cost, assign = _solve(units, [("O", tuple(s), None) for s in slots])
-    return assign is not None
+    """True if every needed unit can get its own slot (everything free)."""
+    units = expand(needed)
+    all_slots = []
+    for s in slots:
+        all_slots.append(("O", tuple(s), None))
+    cost, choice = solve(units, all_slots)
+    return choice is not None
 
 
-@dataclass
 class Plan:
-    trade_coins: int
-    purchases: list = field(default_factory=list)   # [{"side": "L"|"R", "resource", "qty"}]
-    card_coins: int = 0
+    def __init__(self, trade_coins, purchases, card_coins):
+        self.trade_coins = trade_coins   # coins paid to neighbours
+        self.purchases = purchases       # [{"side": "L"/"R", "resource": ..., "qty": ...}]
+        self.card_coins = card_coins     # coins printed on the card
 
     @property
     def total_coins(self):
         return self.trade_coins + self.card_coins
 
 
-def plan_build(card, me, left, right, exclude=frozenset()):
-    """Cheapest affordable payment for `card` ignoring chaining/free builds, or None.
-    `exclude` is a set of sides ('L'/'R') whose neighbour must not be used."""
-    needed = Counter(dict(card.cost_res))
-    units = sorted(needed.elements())
-    slots = [("O", opts, None) for opts in me.slots()]
-    price_l = {r: me.price(r, "L") for r in needed}
-    price_r = {r: me.price(r, "R") for r in needed}
+def plan_build(card, me, left, right, exclude=()):
+    """Cheapest way to pay for `card` by buying resources, or None if we
+    can't afford it. `exclude` lists sides ('L'/'R') we must not buy from."""
+    needed = dict(card.cost_res)
+    units = expand(needed)
+    slots = []
+    for s in me.slots():
+        slots.append(("O", s, None))
+
+    price_left = {}
+    price_right = {}
+    for r in needed:
+        price_left[r] = me.price(r, "L")
+        price_right[r] = me.price(r, "R")
+
     if "L" not in exclude:
-        slots += [("L", opts, price_l) for opts in left.slots(sellable_only=True)]
+        for s in left.slots(sellable_only=True):
+            slots.append(("L", s, price_left))
     if "R" not in exclude:
-        slots += [("R", opts, price_r) for opts in right.slots(sellable_only=True)]
-    cost, assign = _solve(units, slots)
-    if assign is None:
+        for s in right.slots(sellable_only=True):
+            slots.append(("R", s, price_right))
+
+    cost, choice = solve(units, slots)
+    if choice is None:
         return None
-    bought = Counter()
-    for unit, j in zip(units, assign):
-        if slots[j][0] != "O":
-            bought[(slots[j][0], unit)] += 1
-    plan = Plan(cost, [{"side": s, "resource": r, "qty": q} for (s, r), q in sorted(bought.items())],
-                card.cost_coins)
-    return plan if plan.total_coins <= me.coins else None
+
+    # Count how many units we buy from each side
+    bought = {}
+    for i in range(len(units)):
+        owner = slots[choice[i]][0]
+        if owner != "O":
+            key = (owner, units[i])
+            bought[key] = bought.get(key, 0) + 1
+
+    purchases = []
+    for key in sorted(bought):
+        purchases.append({"side": key[0], "resource": key[1], "qty": bought[key]})
+
+    plan = Plan(cost, purchases, card.cost_coins)
+    if plan.total_coins > me.coins:
+        return None
+    return plan
 
 
 def stage_affordable(stage, me):
-    """RFC 7.8 step 4 only runs trading for BUILD, so a Wonder stage must be paid
-    from the owner's own production (documented limitation)."""
-    return (stage is not None and stage.cost_coins <= me.coins
-            and can_cover(Counter(dict(stage.cost_res)), me.slots()))
+    """A Wonder stage must be paid with our OWN production: the RFC only runs
+    trading for BUILD, and the WONDER_STAGE announce has no cost_paid."""
+    if stage is None or stage.cost_coins > me.coins:
+        return False
+    return can_cover(dict(stage.cost_res), me.slots())
 
 
 def has_chain(card, me):
-    return any(c in me.built_set for c in card.chain_from)
+    for name in card.chain_from:
+        if name in me.built_set:
+            return True
+    return False
 
 
 def own_covers_free(card, me):
-    return card.cost_coins == 0 and can_cover(Counter(dict(card.cost_res)), me.slots())
+    """Card has no coin cost and our own production covers its resources."""
+    return card.cost_coins == 0 and can_cover(dict(card.cost_res), me.slots())
 
 
-@dataclass
 class Payment:
-    kind: str                       # CHAIN | OWN | FREE_BUILD | PAID
-    cost_paid: dict                 # goes straight into ACTION_ANNOUNCE
-    plan: Optional[Plan] = None
+    """What the buyer decided. kind is CHAIN, OWN, FREE_BUILD or PAID."""
+
+    def __init__(self, kind, cost_paid=None, plan=None):
+        self.kind = kind
+        self.cost_paid = cost_paid
+        self.plan = plan
 
 
-ZERO_COST = {"coins": 0, "resources_bought": []}
+def zero_cost():
+    return {"coins": 0, "resources_bought": []}
 
 
-def choose_build_payment(card, me, left, right, free_ok, exclude=frozenset()):
-    """What the BUYER announces. Order matters: receivers re-derive the reason
-    for a zero-cost BUILD in the same order (see check_build)."""
+def choose_build_payment(card, me, left, right, free_ok, exclude=()):
+    """Decide how the buyer pays. check_build() looks for the same reasons
+    in the same order, so buyer and receivers agree."""
     if card.card_id in me.built_set:
         return None
     if has_chain(card, me):
-        return Payment("CHAIN", dict(ZERO_COST, resources_bought=[]))
+        return Payment("CHAIN", zero_cost())
     if own_covers_free(card, me):
-        return Payment("OWN", dict(ZERO_COST, resources_bought=[]))
+        return Payment("OWN", zero_cost())
+
     plan = plan_build(card, me, left, right, exclude)
     if free_ok and (plan is None or plan.total_coins > 0):
-        return Payment("FREE_BUILD", dict(ZERO_COST, resources_bought=[]))
-    return Payment("PAID", None, plan) if plan is not None else None
+        return Payment("FREE_BUILD", zero_cost())
+    if plan is not None:
+        return Payment("PAID", None, plan)
+    return None
 
 
-@dataclass
 class BuildCheck:
-    ok: bool
-    reason: str = ""
-    kind: str = ""
-    income: Dict[int, int] = field(default_factory=dict)   # seller seat -> coins received
+    def __init__(self, ok, reason="", kind="", income=None):
+        self.ok = ok
+        self.reason = reason
+        self.kind = kind
+        self.income = income or {}    # seller seat -> coins they receive
 
 
 def check_build(card, cost_paid, me, left, right, left_seat, right_seat, free_ok):
-    """Receiver-side check of an announced BUILD (RFC 7.8 step 5 + 7.9).
+    """Check an announced BUILD (RFC 7.8 step 5 and 7.9).
 
-    An all-zero cost_paid is accepted when ANY of these holds, in this order:
-    chain_from satisfied, free card / own production covers it, or the Olympia
-    free build is available. The RFC's literal "zero cost => must be a chain"
-    would reject every card paid from own production (documented deviation)."""
+    An all-zero cost_paid is OK if the card is chained, free / covered by our own
+    production, or the Olympia free build is available. (The RFC says zero cost
+    must mean a chain, but that would reject every card paid by own production.)"""
     if card.card_id in me.built_set:
-        return BuildCheck(False, "{} is already built".format(card.card_id))
-    coins, bought = cost_paid["coins"], cost_paid["resources_bought"]
-    if coins == 0 and not bought:
+        return BuildCheck(False, card.card_id + " is already built")
+
+    coins = cost_paid["coins"]
+    bought = cost_paid["resources_bought"]
+
+    if coins == 0 and len(bought) == 0:
         if has_chain(card, me):
             return BuildCheck(True, kind="CHAIN")
         if own_covers_free(card, me):
             return BuildCheck(True, kind="OWN")
         if free_ok:
             return BuildCheck(True, kind="FREE_BUILD")
-        return BuildCheck(False, "zero-cost BUILD of {} is not justified by chain_from {}, "
-                                 "own production or a free build".format(card.card_id,
-                                                                         list(card.chain_from)))
-    units = {"L": Counter(), "R": Counter()}
-    income = Counter()
+        return BuildCheck(False, "zero-cost BUILD of " + card.card_id +
+                          " is not explained by a chain, own production or a free build")
+
+    # A paid build: work out how many units come from each side
+    from_left = {}
+    from_right = {}
     for item in bought:
         if item["from_seat"] == left_seat:
-            side = "L"
+            units = from_left
         elif item["from_seat"] == right_seat:
-            side = "R"
+            units = from_right
         else:
-            return BuildCheck(False, "seat {} is not a neighbour".format(item["from_seat"]))
-        units[side][item["resource"]] += item["qty"]
-    trade = 0
-    for side, board, seat in (("L", left, left_seat), ("R", right, right_seat)):
-        if not units[side]:
+            return BuildCheck(False, "seat " + str(item["from_seat"]) + " is not a neighbour")
+        units[item["resource"]] = units.get(item["resource"], 0) + item["qty"]
+
+    trade_cost = 0
+    income = {}
+    for side, board, seat, units in (("L", left, left_seat, from_left),
+                                     ("R", right, right_seat, from_right)):
+        if len(units) == 0:
             continue
-        if not can_cover(units[side], board.slots(sellable_only=True)):
-            return BuildCheck(False, "seat {} cannot supply {}".format(seat, dict(units[side])))
-        for res, qty in units[side].items():
-            price = me.price(res, side)
-            trade += price * qty
-            income[seat] += price * qty
-    all_units = units["L"] + units["R"]
-    needed = Counter(dict(card.cost_res))
-    for res, qty in all_units.items():
-        if qty > needed[res]:
-            return BuildCheck(False, "bought {} {} but the card needs {}".format(qty, res, needed[res]))
-    if not can_cover(needed - all_units, me.slots()):
-        return BuildCheck(False, "own production plus purchases do not cover {}".format(dict(needed)))
-    expected = card.cost_coins + trade
+        if not can_cover(units, board.slots(sellable_only=True)):
+            return BuildCheck(False, "seat " + str(seat) + " cannot supply " + str(units))
+        for resource in units:
+            money = me.price(resource, side) * units[resource]
+            trade_cost += money
+            income[seat] = income.get(seat, 0) + money
+
+    needed = dict(card.cost_res)
+    still_needed = {}
+    for resource in needed:
+        got = from_left.get(resource, 0) + from_right.get(resource, 0)
+        if got > needed[resource]:
+            return BuildCheck(False, "bought more " + resource + " than the card needs")
+        if got < needed[resource]:
+            still_needed[resource] = needed[resource] - got
+    for resource in list(from_left) + list(from_right):
+        if resource not in needed:
+            return BuildCheck(False, "bought " + resource + " which the card does not need")
+
+    if not can_cover(still_needed, me.slots()):
+        return BuildCheck(False, "own production plus purchases do not cover the cost")
+
+    expected = card.cost_coins + trade_cost
     if coins != expected:
-        return BuildCheck(False, "cost_paid.coins is {} but the cost is {}".format(coins, expected))
+        return BuildCheck(False, "cost_paid.coins is " + str(coins) + " but the cost is " + str(expected))
     if expected > me.coins:
-        return BuildCheck(False, "needs {} coins but only has {}".format(expected, me.coins))
-    return BuildCheck(True, kind="PAID", income=dict(income))
+        return BuildCheck(False, "needs " + str(expected) + " coins but only has " + str(me.coins))
+    return BuildCheck(True, kind="PAID", income=income)

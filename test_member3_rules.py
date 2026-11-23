@@ -280,7 +280,7 @@ class TradingScenarioTests(unittest.TestCase):
         self.assertIn(1, r.olympia_used[0])
         self.assertIsNotNone(r.on_action_announce(0, zero("Walls", 2)))     # spent for Age I
         r.legal_actions(2, 1, ["Walls"])
-        self.assertTrue(r._free_ok(0, 2))                                   # refreshed in Age II
+        self.assertTrue(r.free_ok(0, 2))                                   # refreshed in Age II
 
 
 class CoinEffectTests(unittest.TestCase):
