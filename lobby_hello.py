@@ -273,6 +273,11 @@ class HelloLobbyPeer(LobbyPeer):
         print("=" * 48, flush=True)
         print("Handshake complete; the seed ceremony is next.", flush=True)
 
+    def on_invalid_packet(self, data, address, exc):
+        """Member 4: a game packet could not be decoded. Default is to print it;
+        member4_peer.py overrides this to broadcast ERROR MALFORMED_MESSAGE."""
+        print("[INVALID GAME PACKET]", exc, flush=True)
+
     def game_loop(self):
         # Every participant sends a directed, reliably-delivered HELLO
         # to every other manifest participant (full mesh).
@@ -287,7 +292,7 @@ class HelloLobbyPeer(LobbyPeer):
             except socket.timeout:
                 pass
             except (ValueError, UnicodeError, TypeError, KeyError) as exc:
-                print("[INVALID GAME PACKET]", exc, flush=True)
+                self.on_invalid_packet(data, address, exc)   # Member 4: hook for MALFORMED_MESSAGE
             except OSError:
                 break
             self.retry_timed_out()

@@ -77,7 +77,7 @@ class DraftPeer(DealLobbyPeer):
         self.engine = DraftEngine(
             db=self.database, num_players=k, my_seat=seat, age_decks=self.age_decks,
             rules=self.rules, transport=_PeerTransport(self),
-            liveness=LivenessInterface(k, say), wonder_for_seat=self.wonder_for_seat,
+            liveness=self.make_liveness(k, seat), wonder_for_seat=self.wonder_for_seat,
             auto=self.auto, log=say)
         say("\n[DRAFT] Starting draft as seat {} of {}{}".format(
             seat, k, " (auto-play)" if self.auto else ""))
@@ -85,6 +85,10 @@ class DraftPeer(DealLobbyPeer):
         pending, self.early_messages = self.early_messages, []
         for args in pending:
             self.dispatch(*args)
+
+    def make_liveness(self, k, seat):
+        """Member 4: member4_peer.py overrides this to plug in liveness.py."""
+        return LivenessInterface(k, say)
 
     def check_handshake_ready(self):
         # Called by Member 1's game_loop on every iteration (~50 ms).
@@ -144,31 +148,37 @@ class DraftPeer(DealLobbyPeer):
     def _command_loop(self):
         say("Commands: '<n> <build|wonder|discard>', 'hand', 'help', 'quit'")
         while self.running:
-            line = input().strip().lower()
+            line = input().strip()
             if not line:
                 continue
-            if line == "quit":
+            if not self.handle_command(line):      # Member 4: split out so commands can be added
                 return
-            if line in ("help", "?"):
-                say("Commands: '<n> <build|wonder|discard>', 'hand', 'quit'")
-                continue
-            if self.engine is None:
-                say("Draft has not started yet (lobby/seed phase in progress).")
-                continue
-            if line in ("hand", "status"):
-                say(self.engine.status())
-                if self.engine.awaiting_choice:
-                    say(self.engine.choice_prompt())
-                continue
-            parts = line.split()
-            if len(parts) != 2 or not parts[0].isdigit() or parts[1] not in ACTION_WORDS:
-                say("Unrecognised. Example: '2 discard'")
-                continue
-            if not self.engine.awaiting_choice:
-                say("Not your choice right now ({}).".format(self.engine.state))
-                continue
-            self.engine.submit_choice(int(parts[0]), ACTION_WORDS[parts[1]])
 
+    def handle_command(self, line):
+        """Handle one typed line. Returns False when the user wants to quit."""
+        line = line.lower()
+        if line == "quit":
+            return False
+        if line in ("help", "?"):
+            say("Commands: '<n> <build|wonder|discard>', 'hand', 'quit'")
+            return True
+        if self.engine is None:
+            say("Draft has not started yet (lobby/seed phase in progress).")
+            return True
+        if line in ("hand", "status"):
+            say(self.engine.status())
+            if self.engine.awaiting_choice:
+                say(self.engine.choice_prompt())
+            return True
+        parts = line.split()
+        if len(parts) != 2 or not parts[0].isdigit() or parts[1] not in ACTION_WORDS:
+            say("Unrecognised. Example: '2 discard'")
+            return True
+        if not self.engine.awaiting_choice:
+            say("Not your choice right now ({}).".format(self.engine.state))
+            return True
+        self.engine.submit_choice(int(parts[0]), ACTION_WORDS[parts[1]])
+        return True
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
