@@ -14,6 +14,7 @@ from packet import create_packet, read_packet
 
 HELLO = 0x05
 HELLO_ACK = 0x06
+PREGAME_DISCONNECT = 0x17
 FLAG_ACK = 0x01
 FLAG_RETRANSMIT = 0x02
 RTO_INIT = 0.2
@@ -58,6 +59,13 @@ class HelloLobbyPeer(LobbyPeer):
 
         self.channels = {}
         self.my_id = None
+        # Pre-game membership agreement.
+        # Each vote maps a manifest peer ID to a proposed surviving set.
+        self.membership_votes = {}
+        self.confirmed_membership = None
+        self.recovery_started_at = None
+        self.last_membership_broadcast = None
+        self.recovery_timeout = 10.0
     def live_peer_ids(self):
         """Return active manifest peer IDs, including ourselves."""
         if self.my_id is None:
@@ -66,6 +74,47 @@ class HelloLobbyPeer(LobbyPeer):
         return (
             {self.my_id} | set(self.channels)
         ) - self.disconnected_peers
+    def broadcast_membership_vote(self, proposed_ids):
+        """Send our proposed HELLO membership to the other peers."""
+        proposed = sorted(set(proposed_ids))
+
+        if not self.record_membership_vote(self.my_id, proposed):
+            return False
+
+        excluded = sorted(
+            ({self.my_id} | set(self.channels)) - set(proposed)
+        )
+
+        if not excluded:
+            return False
+
+        payload = {
+            "reason": "TIMEOUT",
+            "peer_id": excluded[0],
+            "phase": "HELLO",
+            "membership": proposed,
+            "recovery_round": 1,
+        }
+
+        for peer_id in sorted(set(proposed) - {self.my_id}):
+            channel = self.channels[peer_id]
+
+            if channel["failed"]:
+                continue
+
+            self.transmit(
+                peer_id,
+                PREGAME_DISCONNECT,
+                payload,
+                0
+            )
+
+        print(
+            "[MEMBERSHIP VOTE] Sent proposal: {}".format(proposed),
+            flush=True
+        )
+
+        return True
     def on_pregame_disconnect(self, peer_id, payload):
         """Validate and log pre-game disconnection reports."""
         if self.join_aborted or getattr(self, "seed_finished", False):
@@ -85,6 +134,23 @@ class HelloLobbyPeer(LobbyPeer):
             if payload["peer_id"] != peer_id:
                 self.log("[IGNORED] USER_QUIT must identify its sender")
                 return
+        if payload.get("phase") == "HELLO" and "membership" in payload:
+            proposed_ids = payload["membership"]
+
+            if payload.get("recovery_round") != 1:
+                self.log("[IGNORED] Unsupported recovery round")
+                return
+
+            if not self.record_membership_vote(peer_id, proposed_ids):
+                self.log("[IGNORED] Invalid or conflicting membership vote")
+                return
+
+            print(
+                "[MEMBERSHIP VOTE] Peer {} proposes {}".format(
+                    peer_id, sorted(proposed_ids)
+                ),
+                flush=True
+            )
 
         print(
             "[PRE-GAME DISCONNECT] Peer {} reports peer {}: {} ({})".format(
@@ -273,6 +339,76 @@ class HelloLobbyPeer(LobbyPeer):
             "[JOIN ABORTED] {}".format(reason),
             flush=True
         )
+    def record_membership_vote(self, sender_id, proposed_ids):
+        """Record a peer's proposed surviving membership."""
+        original_ids = {self.my_id} | set(self.channels)
+
+        if self.join_aborted or self.handshake_ready:
+            return False
+
+        if sender_id not in original_ids:
+            return False
+
+        if sender_id in self.disconnected_peers:
+            return False
+
+        if not isinstance(proposed_ids, (list, tuple, set)):
+            return False
+
+        if any(type(pid) is not int for pid in proposed_ids):
+            return False
+
+        proposed = set(proposed_ids)
+
+        if not proposed.issubset(original_ids):
+            return False
+
+        if len(proposed) < 3 or sender_id not in proposed:
+            return False
+
+        # Reject duplicate entries in a list or tuple.
+        if len(proposed) != len(proposed_ids):
+            return False
+
+        proposed = frozenset(proposed)
+
+        # A participant cannot change its vote within this recovery round.
+        previous = self.membership_votes.get(sender_id)
+
+        if previous is not None:
+            return previous == proposed
+
+        self.membership_votes[sender_id] = proposed
+        return True
+    def check_membership_agreement(self):
+        """Return the agreed membership only when all survivors match."""
+        if not self.join_timed_out or self.join_aborted:
+            return None
+
+        proposed = frozenset(self.live_peer_ids())
+
+        if len(proposed) < 3:
+            return None
+
+        # Every proposed survivor must have completed HELLO locally.
+        for peer_id in proposed - {self.my_id}:
+            channel = self.channels[peer_id]
+
+            if channel["failed"] or not all((
+                channel["hello_received"],
+                channel["hello_ack_received"],
+                channel["hello_transport_acked"],
+                channel["hello_ack_transport_acked"],
+            )):
+                return None
+
+        # All surviving peers must vote for exactly the same membership.
+        for peer_id in proposed:
+            if self.membership_votes.get(peer_id) != proposed:
+                return None
+
+        return set(proposed)
+
     def complete_recovered_handshake(self, confirmed_peer_ids):
         """Complete HELLO after surviving membership is confirmed."""
         confirmed = set(confirmed_peer_ids)
@@ -319,8 +455,45 @@ class HelloLobbyPeer(LobbyPeer):
             flush=True
         )
         return True
+    def check_membership_recovery(self):
+        """Retry HELLO membership proposals while awaiting agreement."""
+        if not self.join_timed_out:
+            return
+
+        if self.join_aborted or self.handshake_ready:
+            return
+
+        now = time.monotonic()
+
+        if self.recovery_started_at is None:
+            self.recovery_started_at = now
+
+        # Avoid waiting indefinitely for membership agreement.
+        if now - self.recovery_started_at >= self.recovery_timeout:
+            self.abort_join(
+                "Membership recovery could not be completed in time."
+            )
+            return
+
+        proposed = self.live_peer_ids()
+
+        if len(proposed) < 3:
+            self.abort_join("Fewer than three participants remain.")
+            return
+
+        # DISCONNECT is unreliable, so resend the proposal periodically.
+        if (
+            self.last_membership_broadcast is None
+            or now - self.last_membership_broadcast >= 0.5
+        ):
+            if self.broadcast_membership_vote(proposed):
+                self.last_membership_broadcast = now
     def check_handshake_ready(self):
-        if self.handshake_ready or self.join_timed_out or self.join_aborted:
+        if self.join_timed_out:
+            self.check_membership_recovery()
+            return
+
+        if self.handshake_ready or self.join_aborted:
             return
         if self.handshake_started_at is not None:
             elapsed = time.monotonic() - self.handshake_started_at
