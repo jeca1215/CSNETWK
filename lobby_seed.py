@@ -52,6 +52,7 @@ class SeedLobbyPeer(HelloLobbyPeer):
         self.seed_finished = False
         self.failed_ceremony = False
         self.message_handlers = {}
+        self.seed_recovery_from = None
 
     def active_seed_peers(self):
         """Return the manifest IDs still participating in seed setup."""
@@ -80,23 +81,13 @@ class SeedLobbyPeer(HelloLobbyPeer):
 
 
     def broadcast_reliable(self, message_type, payload):
-        """Broadcast reliably to the appropriate active participants."""
-
-        if not getattr(self, "seed_finished", False):
-            # Before gameplay, exclude players removed during recovery.
-            target_ids = self.active_seed_peers() - {self.my_id}
-        else:
-            # Preserve the existing gameplay broadcasting behavior.
-            target_ids = set(self.channels)
-
-        for peer_id in sorted(target_ids):
-            ch = self.channels[peer_id]
-
-            if ch["failed"]:
+        """Reliable broadcast, omitting pre-game exclusions and failed channels."""
+        for pid in sorted(self.active_seed_peers() - {self.my_id}):
+            channel = self.channels[pid]
+            if channel["failed"]:
                 continue
-
-            ch["queue"].append((message_type, dict(payload)))
-            self.send_next(peer_id)
+            channel["queue"].append((message_type, dict(payload)))
+            self.send_next(pid)
 
     def start_seed(self):
         self.seed_phase = "COMMITTING"
@@ -116,20 +107,43 @@ class SeedLobbyPeer(HelloLobbyPeer):
         if self.handshake_ready and not self.failed_ceremony:
             self.check_seed_progress()
 
-    def report_invalid(self, peer_id, reason):
-        """Log and announce a protocol violation (full handling comes later)."""
-        if self.failed_ceremony:
+    def begin_seed_recovery(self, missing, reason="TIMEOUT"):
+        """Exclude a locally failed peer before the seed is finalized."""
+        if self.seed_phase == "CONFIRMING":
+            # Ring already derived; changing it silently risks divergent decks.
+            self.abort_join("RING_CONFIRM failed after ring derivation; aborting safely")
             return
-        self.failed_ceremony = True
-        self.seed_phase = "ERROR"
-        print("\n[PROTOCOL VIOLATION] Peer {}: {}".format(peer_id, reason), flush=True)
-        payload = {
-            "code": "COMMITMENT_MISMATCH" if "commitment" in reason.lower()
-                    else "RING_MISMATCH",
-            "offending_peer": self.seat_of.get(peer_id, 0) if self.seat_of else 0,
-            "detail": reason,
-        }
+        if self.seed_phase not in ("COMMITTING", "REVEALING"):
+            return
+        previous = self.seed_phase
+        if self.begin_membership_recovery("SEED", missing, reason):
+            self.seed_recovery_from = previous
+            self.seed_phase = "RECOVERING"
+
+    def complete_seed_recovery(self, confirmed_peer_ids):
+        """Resume the interrupted commit/reveal barrier after unanimous READYs."""
+        confirmed = frozenset(confirmed_peer_ids)
+        if (self.seed_phase != "RECOVERING" or self.join_aborted
+                or confirmed != frozenset(self.live_peer_ids())):
+            return False
+        self.confirmed_membership = confirmed
+        self.seed_phase = self.seed_recovery_from
+        self.barrier_started = time.monotonic()
+        print("[SEED RECOVERED] Active peer IDs: {}".format(sorted(confirmed)), flush=True)
+        return True
+
+    def report_invalid(self, peer_id, reason):
+        """Report locally verifiable violations; recover when quorum remains."""
+        if self.failed_ceremony or peer_id in self.disconnected_peers:
+            return
+        print("[PROTOCOL VIOLATION] Peer {}: {}".format(peer_id, reason), flush=True)
+        code = "COMMITMENT_MISMATCH" if "commitment" in reason.lower() or "reveal" in reason.lower() else "RING_MISMATCH"
+        payload = {"code": code,
+                   "offending_peer": self.seat_of.get(peer_id, 0) if self.seat_of else 0,
+                   "detail": "Pre-seat manifest peer {}: {}".format(peer_id, reason),
+                   "offending_peer_id": peer_id}
         self.broadcast_reliable(ERROR, payload)
+        self.begin_seed_recovery({peer_id}, "PROTOCOL_VIOLATION")
 
     def handle_message(self, message, source_address):
         # The inherited handler owns HELLO, HELLO_ACK and transport-only ACKs.
@@ -143,7 +157,9 @@ class SeedLobbyPeer(HelloLobbyPeer):
             return
         peer_id = message["sender_id"]
         ch = self.channels.get(peer_id)
-        if ch is None or source_address != ch["address"]:
+        if (ch is None
+        or peer_id in getattr(self, "disconnected_peers", set())
+        or source_address != ch["address"]):
             return
 
         seq = message["sequence_number"]
@@ -214,8 +230,8 @@ class SeedLobbyPeer(HelloLobbyPeer):
                 ch["name"], peer_id), flush=True)
 
         elif msg_type == ERROR:
-            self.failed_ceremony = True
-            self.seed_phase = "ERROR"
+            # A remote report is not local verification of a pre-seat violation.
+            # Never freeze the seed state on an uncorroborated accusation.
             print("[ERROR] Report from peer {}: {}".format(peer_id, payload), flush=True)
         else:
             handler = self.message_handlers.get(msg_type)
@@ -226,30 +242,25 @@ class SeedLobbyPeer(HelloLobbyPeer):
         if self.seed_phase not in ("COMMITTING", "REVEALING", "CONFIRMING"):
             return
         now = time.monotonic()
-        if now - self.barrier_started > T_SEED_TIMEOUT:
-            self.failed_ceremony = True
-            missing = self.active_seed_peers()
-            if self.seed_phase == "COMMITTING":
-                missing -= set(self.commits)
-            elif self.seed_phase == "REVEALING":
-                missing -= set(self.reveals)
-            else:
-                missing -= set(self.ring_confirms)
-            print("\n[SEED TIMEOUT] Missing peers {} during {}. Stopping this prototype.".format(
-                sorted(missing), self.seed_phase), flush=True)
-            print("Full drop/disconnection consensus will be implemented later.", flush=True)
-            return
-
-        all_ids = self.active_seed_peers()
-        if self.seed_phase == "COMMITTING" and all_ids <= set(self.commits):
+        active = self.active_seed_peers()
+        if now - self.barrier_started >= T_SEED_TIMEOUT:
+            seen = (set(self.commits) if self.seed_phase == "COMMITTING" else
+                    set(self.reveals) if self.seed_phase == "REVEALING" else
+                    set(self.ring_confirms))
+            missing = active - seen
+            if missing:
+                print("[SEED TIMEOUT] Missing {} during {}".format(
+                    sorted(missing), self.seed_phase), flush=True)
+                self.begin_seed_recovery(missing)
+                return
+        if self.seed_phase == "COMMITTING" and active <= set(self.commits):
             self.seed_phase = "REVEALING"
             self.barrier_started = now
             self.reveals[self.my_id] = self.seed_nonce
-            print("\n[SEED] All commitments received. Revealing my nonce.", flush=True)
+            print("[SEED] All commitments received; revealing nonce", flush=True)
             self.broadcast_reliable(SEED_REVEAL, {"nonce": self.seed_nonce.hex()})
-
-        if self.seed_phase == "REVEALING" and all_ids <= set(self.reveals):
-            for pid in all_ids:
+        if self.seed_phase == "REVEALING" and active <= set(self.reveals):
+            for pid in active:
                 if sha256(self.reveals[pid]).hex() != self.commits[pid]:
                     self.report_invalid(pid, "Seed commitment mismatch")
                     return
@@ -258,15 +269,14 @@ class SeedLobbyPeer(HelloLobbyPeer):
             self.barrier_started = now
             own = self.ring_confirmation(self.my_id)
             self.ring_confirms[self.my_id] = own
-            print("[SEED] All reveals verified. Computing ring and Wonders.", flush=True)
+            print("[SEED] Reveals verified; confirming ring", flush=True)
             self.broadcast_reliable(RING_CONFIRM, own)
-
         if self.seed_phase == "CONFIRMING":
             for pid, confirm in self.ring_confirms.items():
-                if confirm != self.ring_confirmation(pid):
+                if pid in active and confirm != self.ring_confirmation(pid):
                     self.report_invalid(pid, "Ring/Wonder confirmation mismatch")
                     return
-            if all_ids <= set(self.ring_confirms):
+            if active <= set(self.ring_confirms):
                 self.seed_phase = "COMPLETE"
                 self.seed_finished = True
                 self.print_final_setup()

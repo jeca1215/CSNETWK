@@ -201,11 +201,15 @@ class Member4Peer(Member3Peer):
         super().transmit(peer_id, message_type, payload, seq, flags, ack)
 
     def broadcast_reliable(self, message_type, payload):
+        """Respect Member 1's exclusions before seats, Member 4's seats after."""
         payload = self._maybe_cheat(message_type, dict(payload))
         for peer_id in sorted(self.channels):
+            ch = self.channels[peer_id]
+            if peer_id in self.disconnected_peers or ch["failed"]:
+                continue
             if not self.is_live_peer(peer_id):
-                continue        # never send to a seat that has been dropped
-            self.channels[peer_id]["queue"].append((message_type, dict(payload)))
+                continue
+            ch["queue"].append((message_type, dict(payload)))
             self.send_next(peer_id)
 
     def send_reliable_to(self, peer_id, message_type, payload):

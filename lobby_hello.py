@@ -20,30 +20,30 @@ FLAG_RETRANSMIT = 0x02
 RTO_INIT = 0.2
 RTO_MAX = 3.2
 RETRY_MAX = 6
-# Temporary testing value. Replace with the RFC's exact T_JOIN_TIMEOUT.
+# RFC 7WD-1 Section 10: HELLO join deadline.
 T_JOIN_TIMEOUT = 10.0
 
 def parse_pregame_disconnect(payload, valid_peer_ids):
-    """Validate DISCONNECT data before Wonder seats are assigned."""
+    """Validate our pre-game extension to RFC 0x17 (peer_id, not seat)."""
     if not isinstance(payload, dict):
         raise ValueError("DISCONNECT payload must be a dictionary")
-
     if payload.get("reason") not in (
-        "USER_QUIT",
-        "TIMEOUT",
-        "PROTOCOL_VIOLATION",
-        "QUORUM_LOST",
-    ):
+            "USER_QUIT", "TIMEOUT", "PROTOCOL_VIOLATION", "QUORUM_LOST"):
         raise ValueError("Invalid DISCONNECT reason")
-
-    peer_id = payload.get("peer_id")
-
-    if type(peer_id) is not int or peer_id not in valid_peer_ids:
+    if type(payload.get("peer_id")) is not int or payload["peer_id"] not in valid_peer_ids:
         raise ValueError("Invalid pre-game peer ID")
-
     if payload.get("phase") not in ("HELLO", "SEED"):
         raise ValueError("Invalid pre-game phase")
-
+    if "membership" in payload:
+        members = payload["membership"]
+        if (not isinstance(members, list) or len(members) < 3
+                or any(type(p) is not int or p not in valid_peer_ids for p in members)
+                or len(set(members)) != len(members)):
+            raise ValueError("Invalid membership vote")
+        if type(payload.get("recovery_round")) is not int or payload["recovery_round"] != 1:
+            raise ValueError("Invalid recovery round")
+        if payload.get("recovery_stage", "VOTE") not in ("VOTE", "READY"):
+            raise ValueError("Invalid recovery stage")
     return payload
 class HelloLobbyPeer(LobbyPeer):
     def __init__(self, name, room, verbose):
@@ -63,9 +63,12 @@ class HelloLobbyPeer(LobbyPeer):
         # Each vote maps a manifest peer ID to a proposed surviving set.
         self.membership_votes = {}
         self.confirmed_membership = None
+        self.membership_ready = {}
+        self.recovery_phase = None
+        self.recovery_reason = "TIMEOUT"
         self.recovery_started_at = None
         self.last_membership_broadcast = None
-        self.recovery_timeout = 10.0
+        self.recovery_timeout = 15.0
     def live_peer_ids(self):
         """Return active manifest peer IDs, including ourselves."""
         if self.my_id is None:
@@ -74,93 +77,67 @@ class HelloLobbyPeer(LobbyPeer):
         return (
             {self.my_id} | set(self.channels)
         ) - self.disconnected_peers
-    def broadcast_membership_vote(self, proposed_ids):
-        """Send our proposed HELLO membership to the other peers."""
+    def broadcast_membership_vote(self, proposed_ids, stage="VOTE"):
+        """Best-effort repeated vote / READY, without consuming reliable sequence numbers."""
         proposed = sorted(set(proposed_ids))
-
-        if not self.record_membership_vote(self.my_id, proposed):
+        confirmed = self.confirmed_membership
+        if confirmed is None:
+            if not self.record_membership_vote(self.my_id, proposed):
+                return False
+        elif set(proposed) != set(confirmed):
             return False
-
-        excluded = sorted(
-            ({self.my_id} | set(self.channels)) - set(proposed)
-        )
-
+        if stage == "READY":
+            self.membership_ready[self.my_id] = frozenset(proposed)
+        excluded = sorted(({self.my_id} | set(self.channels)) - set(proposed))
         if not excluded:
             return False
-
         payload = {
-            "reason": "TIMEOUT",
+            "reason": self.recovery_reason,
             "peer_id": excluded[0],
-            "phase": "HELLO",
+            "phase": self.recovery_phase,
             "membership": proposed,
             "recovery_round": 1,
+            "recovery_stage": stage,
         }
-
         for peer_id in sorted(set(proposed) - {self.my_id}):
-            channel = self.channels[peer_id]
-
-            if channel["failed"]:
+            if self.channels[peer_id]["failed"]:
                 continue
-
-            self.transmit(
-                peer_id,
-                PREGAME_DISCONNECT,
-                payload,
-                0
-            )
-
-        print(
-            "[MEMBERSHIP VOTE] Sent proposal: {}".format(proposed),
-            flush=True
-        )
-
+            self.transmit(peer_id, PREGAME_DISCONNECT, payload, 0)
+        self.log("[MEMBERSHIP {}] Sent {}".format(stage, proposed))
         return True
     def on_pregame_disconnect(self, peer_id, payload):
-        """Validate and log pre-game disconnection reports."""
+        """A report is NOT proof; use local timeout or explicit self-quit evidence."""
         if self.join_aborted or getattr(self, "seed_finished", False):
             return
-
-        valid_ids = {self.my_id} | set(self.channels)
-
+        # Member 4 sends an RFC-standard {reason: USER_QUIT} before seating.
+        if isinstance(payload, dict) and payload.get("reason") == "USER_QUIT" and "peer_id" not in payload:
+            payload = {"reason": "USER_QUIT", "peer_id": peer_id,
+                       "phase": "SEED" if self.handshake_ready else "HELLO"}
         try:
-            parse_pregame_disconnect(payload, valid_ids)
+            parse_pregame_disconnect(payload, {self.my_id} | set(self.channels))
         except ValueError as exc:
             self.log("[IGNORED] Invalid pre-game DISCONNECT:", exc)
             return
-
-        # A player may announce their own departure.
-        # A report about someone else still requires independent evidence.
         if payload["reason"] == "USER_QUIT":
             if payload["peer_id"] != peer_id:
                 self.log("[IGNORED] USER_QUIT must identify its sender")
                 return
-        if payload.get("phase") == "HELLO" and "membership" in payload:
-            proposed_ids = payload["membership"]
-
-            if payload.get("recovery_round") != 1:
-                self.log("[IGNORED] Unsupported recovery round")
-                return
-
-            if not self.record_membership_vote(peer_id, proposed_ids):
-                self.log("[IGNORED] Invalid or conflicting membership vote")
-                return
-
-            print(
-                "[MEMBERSHIP VOTE] Peer {} proposes {}".format(
-                    peer_id, sorted(proposed_ids)
-                ),
-                flush=True
-            )
-
-        print(
-            "[PRE-GAME DISCONNECT] Peer {} reports peer {}: {} ({})".format(
-                peer_id,
-                payload["peer_id"],
-                payload["reason"],
-                payload["phase"]
-            ),
-            flush=True
-        )
+            if self.handshake_ready:
+                if hasattr(self, "begin_seed_recovery"):
+                    self.begin_seed_recovery({peer_id}, "USER_QUIT")
+            else:
+                self.begin_membership_recovery("HELLO", {peer_id}, "USER_QUIT")
+            return
+        if payload.get("phase") != self.recovery_phase or "membership" not in payload:
+            return
+        proposed = payload["membership"]
+        if peer_id not in proposed or not self.record_membership_vote(peer_id, proposed):
+            self.log("[IGNORED] Invalid or conflicting membership vote from", peer_id)
+            return
+        if payload.get("recovery_stage", "VOTE") == "READY":
+            self.membership_ready[peer_id] = frozenset(proposed)
+        self.log("[MEMBERSHIP VOTE] {} proposes {} ({})".format(
+            peer_id, proposed, payload.get("recovery_stage", "VOTE")))
     def check_closed(self):
         """Extend the working lobby consensus without changing its behavior."""
         super().check_closed()
@@ -306,6 +283,8 @@ class HelloLobbyPeer(LobbyPeer):
     def retry_timed_out(self):
         now = time.monotonic()
         for peer_id, channel in self.channels.items():
+            if peer_id in self.disconnected_peers or channel["failed"]:
+                continue
             pending = channel["pending"]
             if not pending or now < pending["deadline"]:
                 continue
@@ -314,7 +293,7 @@ class HelloLobbyPeer(LobbyPeer):
                 channel["failed"] = True
                 channel["pending"] = None
                 channel["queue"].clear()
-                print("[CHANNEL FAILED] Peer {} exhausted retransmission retries; no session-wide disconnection declared.".format(peer_id), flush=True)
+                print("[CHANNEL FAILED] Peer {} exhausted retries".format(peer_id), flush=True)
                 continue
             pending["rto"] = min(pending["rto"] * 2, RTO_MAX)
             pending["deadline"] = now + pending["rto"]
@@ -329,223 +308,169 @@ class HelloLobbyPeer(LobbyPeer):
             flush=True
         )
     def abort_join(self, reason):
-        """Abort setup when too few participants remain."""
+        """Fail closed rather than continue with inconsistent membership."""
         if self.join_aborted:
             return
-
         self.join_aborted = True
-        self.join_timed_out = True
-        print(
-            "[JOIN ABORTED] {}".format(reason),
-            flush=True
-        )
+        print("[SESSION ABORTED] {}".format(reason), flush=True)
+        if self.my_id is not None:
+            payload = {"reason": "QUORUM_LOST", "peer_id": self.my_id,
+                       "phase": self.recovery_phase or ("SEED" if self.handshake_ready else "HELLO")}
+            for peer_id in self.channels:
+                try:
+                    self.transmit(peer_id, PREGAME_DISCONNECT, payload, 0)
+                except OSError:
+                    pass
+        if hasattr(self, "aborted"):
+            self.aborted = True
+        self.running = False
+    def begin_membership_recovery(self, phase, missing, reason="TIMEOUT"):
+        """Start a bounded agreement round after locally observed failure."""
+        missing = set(missing) & set(self.channels)
+        missing -= self.disconnected_peers
+        if not missing or self.join_aborted:
+            return False
+        if phase not in ("HELLO", "SEED"):
+            raise ValueError("Unknown recovery phase")
+        if self.recovery_phase == phase and self.confirmed_membership is None:
+            self.abort_join("Membership changed during an unconfirmed recovery round")
+            return False
+        self.disconnected_peers.update(missing)
+        for pid in missing:
+            ch = self.channels[pid]
+            ch["failed"] = True
+            ch["pending"] = None
+            ch["queue"].clear()
+        if len(self.live_peer_ids()) < 3:
+            self.recovery_phase = phase
+            self.abort_join("Fewer than three participants remain after {} failure".format(phase))
+            return False
+        self.recovery_phase = phase
+        self.recovery_reason = reason if reason in ("TIMEOUT", "PROTOCOL_VIOLATION", "USER_QUIT") else "TIMEOUT"
+        self.confirmed_membership = None
+        self.membership_votes = {}
+        self.membership_ready = {}
+        self.recovery_started_at = time.monotonic()
+        self.last_membership_broadcast = None
+        if phase == "HELLO":
+            self.join_timed_out = True
+        print("[{} RECOVERY] Excluded {}; awaiting agreement from {}".format(
+            phase, sorted(missing), sorted(self.live_peer_ids())), flush=True)
+        return True
+
     def record_membership_vote(self, sender_id, proposed_ids):
-        """Record a peer's proposed surviving membership."""
-        original_ids = {self.my_id} | set(self.channels)
-
-        if self.join_aborted or self.handshake_ready:
+        original = {self.my_id} | set(self.channels)
+        if self.join_aborted or self.recovery_phase not in ("HELLO", "SEED"):
             return False
-
-        if sender_id not in original_ids:
+        if sender_id not in self.live_peer_ids():
             return False
-
-        if sender_id in self.disconnected_peers:
+        if not isinstance(proposed_ids, (list, tuple, set, frozenset)):
             return False
-
-        if not isinstance(proposed_ids, (list, tuple, set)):
-            return False
-
         if any(type(pid) is not int for pid in proposed_ids):
             return False
-
-        proposed = set(proposed_ids)
-
-        if not proposed.issubset(original_ids):
+        proposed = frozenset(proposed_ids)
+        if (len(proposed) != len(proposed_ids) or len(proposed) < 3
+                or not proposed.issubset(original) or sender_id not in proposed):
             return False
-
-        if len(proposed) < 3 or sender_id not in proposed:
-            return False
-
-        # Reject duplicate entries in a list or tuple.
-        if len(proposed) != len(proposed_ids):
-            return False
-
-        proposed = frozenset(proposed)
-
-        # A participant cannot change its vote within this recovery round.
         previous = self.membership_votes.get(sender_id)
-
         if previous is not None:
             return previous == proposed
-
         self.membership_votes[sender_id] = proposed
         return True
     def check_membership_agreement(self):
-        """Return the agreed membership only when all survivors match."""
-        if not self.join_timed_out or self.join_aborted:
+        if not self.recovery_phase or self.join_aborted:
             return None
-
         proposed = frozenset(self.live_peer_ids())
-
         if len(proposed) < 3:
             return None
-
-        # Every proposed survivor must have completed HELLO locally.
-        for peer_id in proposed - {self.my_id}:
-            channel = self.channels[peer_id]
-
-            if channel["failed"] or not all((
-                channel["hello_received"],
-                channel["hello_ack_received"],
-                channel["hello_transport_acked"],
-                channel["hello_ack_transport_acked"],
-            )):
-                return None
-
-        # All surviving peers must vote for exactly the same membership.
-        for peer_id in proposed:
-            if self.membership_votes.get(peer_id) != proposed:
-                return None
-
+        if self.recovery_phase == "HELLO":
+            for pid in proposed - {self.my_id}:
+                ch = self.channels[pid]
+                if ch["failed"] or not all((
+                        ch["hello_received"], ch["hello_ack_received"],
+                        ch["hello_transport_acked"], ch["hello_ack_transport_acked"])):
+                    return None
+        if any(self.membership_votes.get(pid) != proposed for pid in proposed):
+            return None
         return set(proposed)
 
     def complete_recovered_handshake(self, confirmed_peer_ids):
-        """Complete HELLO after surviving membership is confirmed."""
         confirmed = set(confirmed_peer_ids)
         original = {self.my_id} | set(self.channels)
-
-        if self.handshake_ready or self.join_aborted:
+        if (self.handshake_ready or self.join_aborted or not self.join_timed_out
+                or not confirmed.issubset(original) or self.my_id not in confirmed
+                or len(confirmed) < 3 or confirmed & self.disconnected_peers):
             return False
-
-        if not self.join_timed_out:
-            return False
-
-        if not confirmed.issubset(original):
-            return False
-
-        if self.my_id not in confirmed or len(confirmed) < 3:
-            return False
-
-        # Never restore a participant already excluded locally.
-        if confirmed & self.disconnected_peers:
-            return False
-
-        # All locally retained peers must have completed HELLO.
-        for peer_id in confirmed - {self.my_id}:
-            channel = self.channels[peer_id]
-
-            if channel["failed"]:
+        for pid in confirmed - {self.my_id}:
+            ch = self.channels[pid]
+            if ch["failed"] or not all((
+                    ch["hello_received"], ch["hello_ack_received"],
+                    ch["hello_transport_acked"], ch["hello_ack_transport_acked"])):
                 return False
-
-            if not all((
-                channel["hello_received"],
-                channel["hello_ack_received"],
-                channel["hello_transport_acked"],
-                channel["hello_ack_transport_acked"],
-            )):
-                return False
-
-        self.disconnected_peers.update(original - confirmed)
+        self.confirmed_membership = frozenset(confirmed)
         self.handshake_ready = True
-
-        print(
-            "[HELLO RECOVERED] Active peer IDs: {}".format(
-                sorted(confirmed)
-            ),
-            flush=True
-        )
+        print("[HELLO RECOVERED] Active peer IDs: {}".format(sorted(confirmed)), flush=True)
         return True
     def check_membership_recovery(self):
-        """Retry HELLO membership proposals while awaiting agreement."""
-        if not self.join_timed_out:
+        """Two-stage unanimous exchange. READY repeats during seed setup."""
+        phase = self.recovery_phase
+        if not phase or self.join_aborted:
             return
-
-        if self.join_aborted or self.handshake_ready:
-            return
-
         now = time.monotonic()
-
-        if self.recovery_started_at is None:
-            self.recovery_started_at = now
-
-        # Avoid waiting indefinitely for membership agreement.
-        if now - self.recovery_started_at >= self.recovery_timeout:
-            self.abort_join(
-                "Membership recovery could not be completed in time."
-            )
+        completed = self.confirmed_membership is not None
+        if completed and getattr(self, "seed_finished", False):
             return
-
+        if not completed and now - self.recovery_started_at >= self.recovery_timeout:
+            self.abort_join("No unanimous {} recovery within {:.0f}s".format(
+                phase, self.recovery_timeout))
+            return
         proposed = self.live_peer_ids()
-
         if len(proposed) < 3:
-            self.abort_join("Fewer than three participants remain.")
+            self.abort_join("Recovery quorum lost")
             return
-
-        # DISCONNECT is unreliable, so resend the proposal periodically.
-        if (
-            self.last_membership_broadcast is None
-            or now - self.last_membership_broadcast >= 0.5
-        ):
-            if self.broadcast_membership_vote(proposed):
+        if completed:
+            stage = "READY"
+        else:
+            agreed = self.check_membership_agreement()
+            stage = "READY" if agreed == proposed else "VOTE"
+        if (self.last_membership_broadcast is None
+                or now - self.last_membership_broadcast >= 0.5):
+            if self.broadcast_membership_vote(proposed, stage):
                 self.last_membership_broadcast = now
+        if completed or stage != "READY":
+            return
+        expected = frozenset(proposed)
+        if any(self.membership_ready.get(pid) != expected for pid in proposed):
+            return
+        if phase == "HELLO":
+            self.complete_recovered_handshake(proposed)
+        elif hasattr(self, "complete_seed_recovery"):
+            self.complete_seed_recovery(proposed)
     def check_handshake_ready(self):
-        if self.join_timed_out:
+        if self.join_aborted:
+            return
+        if self.recovery_phase:
             self.check_membership_recovery()
             return
-
-        if self.handshake_ready or self.join_aborted:
+        if self.handshake_ready:
             return
-        if self.handshake_started_at is not None:
-            elapsed = time.monotonic() - self.handshake_started_at
-
-            if elapsed >= T_JOIN_TIMEOUT:
-                missing = [
-                    peer_id
-                    for peer_id, channel in self.channels.items()
-                    if not (
-                        channel["hello_received"]
-                        and channel["hello_ack_received"]
-                        and channel["hello_transport_acked"]
-                        and channel["hello_ack_transport_acked"]
-                    )
-                ]
-
-
-                if missing:
-                    self.join_timed_out = True
-                    self.disconnected_peers.update(missing)
-                    self.on_join_timeout(missing)
-
-                    remaining = 1 + len(self.channels) - len(self.disconnected_peers)
-
-                    if remaining < 3:
-                        self.abort_join(
-                            "Only {} players remain after HELLO timeout; "
-                            "minimum is 3.".format(remaining)
-                        )
-                    else:
-                        print(
-                            "[JOIN RECOVERY PENDING] {} players remain. "
-                            "Waiting for coordinated membership recovery.".format(remaining),
-                            flush=True
-                        )
-
-                    return
-        if not all(channel["hello_received"] and
-                   channel["hello_ack_received"] and
-                   channel["hello_transport_acked"] and
-                   channel["hello_ack_transport_acked"]
-                   for channel in self.channels.values()):
+        if self.handshake_started_at is None:
+            return
+        if time.monotonic() - self.handshake_started_at >= T_JOIN_TIMEOUT:
+            missing = [pid for pid, ch in self.channels.items() if ch["failed"] or not all((
+                ch["hello_received"], ch["hello_ack_received"],
+                ch["hello_transport_acked"], ch["hello_ack_transport_acked"]))]
+            if missing:
+                self.on_join_timeout(missing)
+                self.begin_membership_recovery("HELLO", missing)
+                return
+        if not all(not ch["failed"] and all((
+                ch["hello_received"], ch["hello_ack_received"],
+                ch["hello_transport_acked"], ch["hello_ack_transport_acked"]))
+                   for ch in self.channels.values()):
             return
         self.handshake_ready = True
-        print("\n" + "=" * 48, flush=True)
-        print("ALL PEER CHANNELS ESTABLISHED!", flush=True)
-        print("I am peer {} ({}). Connected to: {}".format(
-            self.my_id, self.name,
-            ", ".join("{} (ID {})".format(c["name"], i)
-                      for i, c in sorted(self.channels.items()))), flush=True)
-        print("=" * 48, flush=True)
-        print("Handshake complete; the seed ceremony is next.", flush=True)
+        print("[HELLO] All peer channels established; seed ceremony next.", flush=True)
 
     def on_invalid_packet(self, data, address, exc):
         """Member 4: a game packet could not be decoded. Default is to print it;
@@ -553,8 +478,6 @@ class HelloLobbyPeer(LobbyPeer):
         print("[INVALID GAME PACKET]", exc, flush=True)
 
     def game_loop(self):
-        # Every participant sends a directed, reliably-delivered HELLO
-        # to every other manifest participant (full mesh).
         self.game_sock.settimeout(0.05)
         for peer_id in sorted(self.channels):
             self.queue_reliable(peer_id, HELLO)
@@ -562,11 +485,23 @@ class HelloLobbyPeer(LobbyPeer):
             try:
                 data, address = self.game_sock.recvfrom(2048)
                 packet = read_packet(data)
-                self.handle_message(packet, address)
+                # Before seating, 0x17 is a best-effort pre-game control message.
+                # The Member4 handler also supports this path if called directly.
+                pid = packet["sender_id"]
+                ch = self.channels.get(pid)
+                if (packet["message_type"] == PREGAME_DISCONNECT
+                        and packet["sequence_number"] == 0
+                        and packet["flags"] == 0
+                        and not getattr(self, "seed_finished", False)
+                        and packet["session_id"] == self.lobby_id.hex()
+                        and ch is not None and address == ch["address"]):
+                    self.on_pregame_disconnect(pid, packet["payload"])
+                else:
+                    self.handle_message(packet, address)
             except socket.timeout:
                 pass
             except (ValueError, UnicodeError, TypeError, KeyError) as exc:
-                self.on_invalid_packet(data, address, exc)   # Member 4: hook for MALFORMED_MESSAGE
+                self.on_invalid_packet(data, address, exc)
             except OSError:
                 break
             self.retry_timed_out()
