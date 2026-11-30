@@ -1,0 +1,233 @@
+# 7WD: Peer-to-Peer 7 Wonders over UDP
+
+CSNETWK Machine Project, T1 AY 2026–2027. An implementation of RFC 7WD-1
+("Seven Wonders Draft" Protocol, Version 1).
+
+**Group members:** Erylle (Member 1) · Yessica (Member 2) · Andie (Member 3) · Lennard (Member 4)
+
+Every player runs the same Python program. There is no server: peers find
+each other on the LAN, agree on a shared random seed, draft cards, trade,
+score and cross-check each other entirely over UDP, using the reliability
+layer, commit-reveal fairness and consensus rules defined in the RFC.
+
+---
+
+## 1. Build and run instructions
+
+### Requirements
+
+- Python 3.9 or newer (tested on Windows 11 with Python 3.13 and on Linux)
+- No third-party packages. Only the Python standard library is used.
+- The professor's card database `7wd_card_database.json` must be in the project folder (it is included).
+
+There is nothing to compile.
+
+### Starting a game
+
+Open one terminal per player (3–7 players) in the project folder and run the
+same command in each, with a different `--name` and the **same** `--room`:
+
+```
+python member4_peer.py --name Alice --room cs-netwk-w3
+python member4_peer.py --name Bob   --room cs-netwk-w3
+python member4_peer.py --name Carol --room cs-netwk-w3
+```
+
+The peers find each other on LOBBY_PORT 7777, close the lobby, run the HELLO
+handshake and the seed ceremony, then start the draft. On Windows, click
+**Allow** if the firewall asks about Python.
+
+`member4_peer.py` is the full game (Members 1–4 combined). `play.py` runs the
+same game without Member 4's error handling and chat.
+
+### Enabling verbose mode
+
+Verbose mode prints every message sent and received (type, sequence number,
+ACK number, flags and payload).
+
+- **At startup:** add `--verbose`
+  ```
+  python member4_peer.py --name Alice --room cs-netwk-w3 --verbose
+  ```
+- **At runtime:** type `verbose on` or `verbose off` while the peer is running.
+
+Example verbose lines:
+```
+[SENT DATA] to Bob (2) type=0x0a seq=6 ack=0 flags=0x00 payload={...}
+[SENT RETRANSMIT] to Bob (2) type=0x0a seq=6 ack=0 flags=0x02 payload={...}
+[RECEIVED] from Carol (peer 4) type=0x15 PING (unreliable: no ACK) payload={'sent_at_ms': 739147}
+```
+
+### Command-line options
+
+| Option | Meaning |
+|---|---|
+| `--name NAME` | display name (required) |
+| `--room CODE` | room code; all players must use the same one (required) |
+| `--verbose` | print every message sent and received |
+| `--auto` | play automatically (picks the first legal option); useful for testing |
+| `--both-sides` | use seed-derived A/B Wonder sides (all peers must agree) |
+| `--turn-timeout S` | seconds per barrier before a strike (RFC default 8). Use e.g. `60` when people play by hand. **All peers must use the same value.** |
+| `--loss P` | testing: drop a fraction P of our outgoing game packets (e.g. `0.2`) |
+| `--faults` | testing: enable the fault-injection commands below |
+| `--cheat LIST` | testing: tamper with our own messages (`seed`, `ring`, `reveal`, `age`, `score`) |
+
+### Commands while playing
+
+| Command | What it does |
+|---|---|
+| `<n> <build\|wonder\|discard>` | choose card number *n*, e.g. `2 build` |
+| `hand` | show your hand and the allowed actions |
+| `gm <text>` | chat to everyone (GROUP_MESSAGE) |
+| `dm <seat or name> <text>` | chat to one player (DIRECT_MESSAGE) |
+| `who` | seats, names, and who is live or DISCONNECTED |
+| `rtt` | measured round-trip time and RTO per channel |
+| `errors` | ERRORs sent and received |
+| `verbose on` / `verbose off` | turn verbose mode on or off |
+| `help` | list commands |
+| `quit` | leave the game (sends DISCONNECT USER_QUIT) |
+
+With `--faults`: `silent` (act like a crashed peer), `mute-trade` (ignore
+RESOURCE_QUERYs), `badpacket <seat>` (MALFORMED_MESSAGE), `phase <seat>`
+(OUT_OF_PHASE), `cheat <seed|ring|reveal|age|score>`.
+
+### Running the tests
+
+```
+python -m unittest test_deck test_draft_protocol test_draft_engine test_draft_peer test_member3_rules test_member3_units test_liveness test_chat
+```
+Expected: `Ran 119 tests ... OK`.
+
+### Project structure
+
+| Files | Owner | Contents |
+|---|---|---|
+| `packet.py`, `network.py`, `lobby.py`, `lobby_hello.py`, `lobby_seed.py`, `lobby_deal.py` | Erylle | packet format, reliable UDP channels, lobby, HELLO, seed ceremony, ring/Wonder/guild derivation |
+| `deck.py`, `draft_protocol.py`, `draft_engine.py`, `draft_interfaces.py`, `draft_peer.py` | Yessica | deck generation, CARD_COMMIT/REVEAL, ACTION_ANNOUNCE, HAND_PASS, 18-turn draft |
+| `member3_rules.py`, `rules_protocol.py`, `board.py`, `cards.py`, `scoring.py`, `play.py` | Andie | trading, card effects, Wonder stages, military, scoring, AGE_END/SCORE_REPORT/GAME_END |
+| `liveness.py`, `chat.py`, `member4_peer.py` | Lennard | ERROR, PING/PONG, DISCONNECT consensus, chat, fault-injection tools |
+| `test_*.py` | each member | unit and integration tests for their part |
+| `MEMBER2_DRAFT.md`, `MEMBER4_LIVENESS.md` | Yessica, Lennard | detailed notes per part |
+
+---
+
+## 2. Work Distribution Matrix
+
+| Task / Feature | Member 1 | Member 2 | Member 3 | Member 4 |
+|---|---|---|---|---|
+| UDP socket handling, message framing, and per-peer channel management | Erylle | | | |
+| Lobby Phase: presence gossip, roster convergence, session formation | Erylle | | | |
+| Randomness Ceremony & Ring/Wonder/Guild derivation (commit-reveal) | Erylle | | | |
+| Draft Turn engine (commit-reveal, hand pass, all Ages and turns) | | Yessica | | |
+| Resource Trading logic | | | Andie | |
+| Military Resolution & End-of-Game scoring consensus | | | Andie | |
+| Peer disconnection consensus & error handling | | | | Lennard |
+| Message serialisation/deserialisation (all message types) | Erylle | Yessica | Andie | Lennard |
+| Verbose mode (message logging, toggle on/off) | Erylle | | | Lennard |
+| Testing & interoperability | | | | Lennard |
+| README / documentation / AI disclosure | | | | Lennard |
+
+---
+
+## 3. AI Usage
+
+The course allows AI tools if every use is disclosed, all AI-generated code
+is reviewed and tested, and every member can explain all of it. Each member
+lists the tools they used below.
+
+### Member 1 (Erylle)
+> *[To be filled in by Erylle: tools used, and what they were used for.]*
+
+### Member 2 (Yessica)
+> *[To be filled in by Yessica: tools used, and what they were used for.]*
+
+### Member 3 (Andie)
+> *[To be filled in by Andie: tools used, and what they were used for.]*
+
+### Member 4 (Lennard)
+
+**Tool:** Claude (Anthropic), used through claude.ai.
+
+**How it was used:**
+
+- Reading the RFC and the rubric together to plan the Member 4 tasks and order of work.
+- Writing the first version of `liveness.py`, `chat.py`, `member4_peer.py`,
+  `test_liveness.py`, `test_chat.py` and `MEMBER4_LIVENESS.md`, and the small
+  hook changes marked `# Member 4` in `lobby_hello.py`, `draft_peer.py`,
+  `draft_interfaces.py` and `draft_engine.py`.
+- Designing the fault-injection tests (`--loss`, `--faults`, `--cheat`) and
+  running multi-peer test games, which found and fixed two bugs (a lost hand
+  after a disconnect, and a false OUT_OF_PHASE after the game ended).
+- Git help (branching, committing) and drafting this README.
+
+**How it was checked:** all 119 unit tests and full 3-player games were run on
+Lennard's Windows laptop; the game results matched on every peer.
+
+> *[Lennard: add how you reviewed the code, e.g. read through each file and the strike/incident logic.]*
+
+---
+
+## 4. Known limitations and deviations from the RFC
+
+### Networking, lobby and seed ceremony (Member 1)
+- **Localhost only:** the game socket is bound to `127.0.0.1`, so all peers must
+  run on one machine. Playing across laptops needs the bind address changed.
+- **Seed ceremony does not drop peers:** on a SEED_COMMIT/SEED_REVEAL timeout or
+  a bad reveal, the ceremony stops instead of dropping that peer and
+  continuing with 3+ players (RFC 7.6, 11.3). Any ERROR received during the
+  ceremony also stops it.
+- **T_JOIN_TIMEOUT is not enforced:** the HELLO barrier (RFC 7.5, 11.1) waits for everyone.
+- **Bare ACKs** reuse the Type of the message they acknowledge (the RFC gives no Type for a bare ACK).
+
+### Draft (Member 2)
+- **Commitment format:** SHA-256 of card name (UTF-8) + action (UTF-8) + the raw
+  32-byte nonce, with no separators. The RFC does not fix the encoding, so
+  other groups must use the same one to interoperate.
+- **Shuffle PRNG:** SHA-256 in counter mode (the RFC only requires that everyone uses the same one).
+- **Hidden reveals are not verified:** WONDER_STAGE and DISCARD reveals omit the
+  card (RFC 7.8 step 3), so they cannot be checked against the commitment.
+- Messages are accepted for the current or the next turn; anything else is OUT_OF_PHASE.
+- A turn waits for every ACTION_ANNOUNCE, not just the HAND_PASS, so everyone
+  chooses from the same game state.
+
+### Rules and scoring (Member 3)
+- **Zero-cost BUILDs:** the RFC says an all-zero `cost_paid` must be a chain, but
+  that would reject cards paid entirely by the builder's own production, so
+  those are also accepted.
+- **Wonder stages** must be paid from the builder's own production (the RFC only
+  defines trading for BUILD, and the WONDER_STAGE announce has no `cost_paid`).
+- **Unsupported Wonder abilities:** abilities that need messages the RFC does not
+  define (e.g. Babylon B, Halikarnassus) are not implemented; their VP and cost
+  still count. Olympia A's free build is handled as a special case.
+- **Starting coins** are 3 (the real game's value; the RFC does not say).
+- **AGE_END timeout:** the RFC gives none; 8 s is used.
+- **Negative scores:** `military` and `total` can be negative (defeat tokens), so
+  SCORE_REPORT uses plain JSON integers rather than the RFC's "unsigned" rule.
+- **After a SCORE_MISMATCH, GAME_END is never sent**, even if the flagged peer
+  later disconnects (the RFC's "disclose supporting detail" step is not implemented).
+
+### Error handling, disconnection and chat (Member 4)
+- **DISCONNECT has an extra `peer` field** (`{reason, peer}`). The RFC payload
+  is only `{reason}`, which cannot say who was dropped. RFC 8.3 says unknown
+  fields are ignored, so other implementations still accept it. A DISCONNECT
+  about another peer is only logged; each peer still decides from its own evidence.
+- **"Two consecutive barriers"** (RFC 11.3) is read as: still missing after two
+  T_TURN_TIMEOUT windows in a row. A strike is cleared when the message arrives.
+- **RETRY_MAX on one channel** starts an incident vote (ERROR TIMEOUT +
+  PING corroboration), because one peer cannot see other peers' channels.
+- **A missing HAND_PASS** also uses the incident vote, since it is a directed message.
+- **Protocol violations** (e.g. COMMITMENT_MISMATCH) are broadcast and logged but
+  do not drop the peer (RFC 11.2 only requires logging).
+- **RTO** is seeded from PING/PONG round-trip time (SRTT + 4·RTTVAR) but never
+  goes below 200 ms or above 3.2 s.
+- **PING, PONG and DISCONNECT** use sequence number 0 and are never ACKed or retransmitted.
+- **After a seat is dropped,** the hand we passed to it is re-sent to the next live
+  seat after a 3 s delay, so the other peers have also dropped it first.
+- **`--turn-timeout`** changes T_TURN_TIMEOUT (RFC 10 says timers SHOULD be configurable).
+- **Accepted trade-off (RFC 12.4):** a peer that ignores RESOURCE_QUERYs but still
+  answers PINGs is reported but never dropped, because nobody can corroborate it.
+
+### General
+- No message authentication, deck confidentiality or protection against
+  broadcast equivocation (accepted limitations in RFC 12.1, 12.3, 12.7).
+- No IP-multicast transport; broadcasts are sent as N−1 unicast copies.
