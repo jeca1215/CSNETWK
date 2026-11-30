@@ -189,6 +189,11 @@ Lennard's Windows laptop; the game results matched on every peer.
 - Messages are accepted for the current or the next turn; anything else is OUT_OF_PHASE.
 - A turn waits for every ACTION_ANNOUNCE, not just the HAND_PASS, so everyone
   chooses from the same game state.
+- **Commit barrier doesn't end at T_TURN_TIMEOUT** (RFC 7.8 step 2): after 8 s
+  the missing seats are reported to Member 4's liveness code, but the peer
+  keeps waiting until the commit arrives or that seat is dropped (RFC 11.3).
+  Revealing without everyone's commit would let a late player see our card
+  first, and peers could disagree on whether a late commit counts.
 
 ### Rules and scoring (Member 3)
 - **Zero-cost BUILDs:** the RFC says an all-zero `cost_paid` must be a chain, but
