@@ -119,7 +119,8 @@ class DraftEngine:
             db=self.db, num_players=self.k, my_seat=self.seat,
             wonder_for_seat=self.wonder_for_seat,
             broadcast=self.transport.broadcast, send_to_seat=self.transport.send_to_seat,
-            live_seats=self.live, log=self.log)
+            live_seats=self.live, log=self.log,
+            liveness=self.liveness)   # Member 4
         if not getattr(self.rules, "implemented", False):
             self.log("*" * 64)
             self.log("* PLACEHOLDER GAME RULES ACTIVE (Member 3 module not present). *")

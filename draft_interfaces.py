@@ -24,6 +24,7 @@ class DraftContext:
     send_to_seat: Callable[[int, int, dict], None]  # reliable directed send
     live_seats: Callable[[], FrozenSet[int]]
     log: Callable[[str], None]
+    liveness: object = None    # Member 4: lets Member 3's rules report timeouts to liveness.py
 
 
 @dataclass
