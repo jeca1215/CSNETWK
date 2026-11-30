@@ -22,7 +22,28 @@ RETRY_MAX = 6
 # Temporary testing value. Replace with the RFC's exact T_JOIN_TIMEOUT.
 T_JOIN_TIMEOUT = 10.0
 
+def parse_pregame_disconnect(payload, valid_peer_ids):
+    """Validate DISCONNECT data before Wonder seats are assigned."""
+    if not isinstance(payload, dict):
+        raise ValueError("DISCONNECT payload must be a dictionary")
 
+    if payload.get("reason") not in (
+        "USER_QUIT",
+        "TIMEOUT",
+        "PROTOCOL_VIOLATION",
+        "QUORUM_LOST",
+    ):
+        raise ValueError("Invalid DISCONNECT reason")
+
+    peer_id = payload.get("peer_id")
+
+    if type(peer_id) is not int or peer_id not in valid_peer_ids:
+        raise ValueError("Invalid pre-game peer ID")
+
+    if payload.get("phase") not in ("HELLO", "SEED"):
+        raise ValueError("Invalid pre-game phase")
+
+    return payload
 class HelloLobbyPeer(LobbyPeer):
     def __init__(self, name, room, verbose):
         super().__init__(name, room, verbose)
@@ -45,7 +66,35 @@ class HelloLobbyPeer(LobbyPeer):
         return (
             {self.my_id} | set(self.channels)
         ) - self.disconnected_peers
+    def on_pregame_disconnect(self, peer_id, payload):
+        """Validate and log pre-game disconnection reports."""
+        if self.join_aborted or getattr(self, "seed_finished", False):
+            return
 
+        valid_ids = {self.my_id} | set(self.channels)
+
+        try:
+            parse_pregame_disconnect(payload, valid_ids)
+        except ValueError as exc:
+            self.log("[IGNORED] Invalid pre-game DISCONNECT:", exc)
+            return
+
+        # A player may announce their own departure.
+        # A report about someone else still requires independent evidence.
+        if payload["reason"] == "USER_QUIT":
+            if payload["peer_id"] != peer_id:
+                self.log("[IGNORED] USER_QUIT must identify its sender")
+                return
+
+        print(
+            "[PRE-GAME DISCONNECT] Peer {} reports peer {}: {} ({})".format(
+                peer_id,
+                payload["peer_id"],
+                payload["reason"],
+                payload["phase"]
+            ),
+            flush=True
+        )
     def check_closed(self):
         """Extend the working lobby consensus without changing its behavior."""
         super().check_closed()
@@ -140,9 +189,14 @@ class HelloLobbyPeer(LobbyPeer):
             return
         peer_id = message["sender_id"]
             # Do not allow a late HELLO to revive a timed-out handshake.
-        if (self.join_timed_out or self.join_aborted) and \
-                message["message_type"] in (HELLO, HELLO_ACK):
-            self.log("[IGNORED] HELLO received after join timeout")
+                # Ignore late handshake messages from excluded peers.
+        if (peer_id in self.disconnected_peers
+                and message["message_type"] in (HELLO, HELLO_ACK)):
+            self.log("[IGNORED] HELLO from disconnected peer", peer_id)
+            return
+
+# An aborted session must not resume.
+        if self.join_aborted:
             return
         if peer_id not in self.channels:
             return

@@ -285,8 +285,7 @@ class Member4Peer(Member3Peer):
                 elif self.liveness is not None and seat is not None:
                     self.liveness.on_disconnect_received(seat, payload)
                 else:
-                    say("[DISCONNECT] {} sent DISCONNECT {} before the draft started.".format(
-                        self.label(peer_id), payload))
+                    self.on_pregame_disconnect(peer_id, payload)
         except (ValueError, AttributeError) as exc:
             self._malformed(peer_id, "{}: {}".format(MESSAGE_NAMES[msg_type], exc))
 
