@@ -20,6 +20,16 @@ LOBBY_TIMEOUT = 120.0
 MIN_PLAYERS = 3
 MAX_PLAYERS = 7
 
+def get_local_ip():
+    """Determine the local IPv4 address used for LAN communication."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 80))
+        return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        sock.close()
 
 def participants_hash(participants):
     """Canonical bytes for the RFC's underspecified 'hash of that list'."""
@@ -30,6 +40,7 @@ def participants_hash(participants):
 class LobbyPeer:
     def __init__(self, name, room, verbose):
         self.name, self.room, self.verbose = name, room, verbose
+        self.local_ip = get_local_ip()
         self.lobby_id = create_session_id(room)
         self.lobby_peer_id = secrets.token_hex(16)
         self.running = True
@@ -43,9 +54,10 @@ class LobbyPeer:
         self.forced_at = None
         self.address_to_id = {}
 
-        # Dedicated post-lobby game socket; localhost only for this test.
+        # Dedicated post-lobby UDP socket.
+        # Bind to all local interfaces to support LAN multiplayer.
         self.game_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.game_sock.bind(("127.0.0.1", 0))
+        self.game_sock.bind(("0.0.0.0", 0))
         self.game_port = self.game_sock.getsockname()[1]
 
         # All instances listen for broadcast on the same well-known port.
@@ -64,7 +76,7 @@ class LobbyPeer:
 
         self.roster = {
             self.lobby_peer_id: {
-                "display_name": name, "host": "127.0.0.1",
+                "display_name": name, "host": self.local_ip,
                 "port": self.game_port, "last_seen": self.started
             }
         }
@@ -156,8 +168,10 @@ class LobbyPeer:
                             continue
                         is_new = pid not in self.roster
                         self.roster[pid] = {
-                            "display_name": name, "host": host,
-                            "port": port, "last_seen": time.monotonic()
+                            "display_name": name,
+                            "host": address[0],
+                            "port": port,
+                            "last_seen": time.monotonic()
                         }
                         self.address_to_id[address] = pid
                         if is_new:
@@ -225,7 +239,7 @@ class LobbyPeer:
                 self.send_lobby(0x01, {
                     "lobby_peer_id": self.lobby_peer_id,
                     "display_name": self.name,
-                    "host": "127.0.0.1", "port": self.game_port
+                    "host": self.local_ip, "port": self.game_port
                 })
                 next_announce = now + ANNOUNCE_INTERVAL
 

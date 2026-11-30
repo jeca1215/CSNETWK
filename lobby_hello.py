@@ -19,6 +19,8 @@ FLAG_RETRANSMIT = 0x02
 RTO_INIT = 0.2
 RTO_MAX = 3.2
 RETRY_MAX = 6
+# Temporary testing value. Replace with the RFC's exact T_JOIN_TIMEOUT.
+T_JOIN_TIMEOUT = 15.0
 
 
 class HelloLobbyPeer(LobbyPeer):
@@ -26,6 +28,8 @@ class HelloLobbyPeer(LobbyPeer):
         super().__init__(name, room, verbose)
         self.handshake_started = False
         self.handshake_ready = False
+        self.handshake_started_at = None
+        self.join_timed_out = False
         self.channels = {}
         self.my_id = None
 
@@ -36,6 +40,7 @@ class HelloLobbyPeer(LobbyPeer):
             if not self.closed or self.handshake_started:
                 return
             self.handshake_started = True
+            self.handshake_started_at = time.monotonic()
             # Manifest peer IDs: ascending lobby_peer_id, starting at 1.
             manifest = [(index, dict(self.roster[lobby_peer_id]))
                         for index, lobby_peer_id in enumerate(sorted(self.roster), 1)]
@@ -176,10 +181,37 @@ class HelloLobbyPeer(LobbyPeer):
             pending["deadline"] = now + pending["rto"]
             self.transmit(peer_id, pending["type"], pending["payload"],
                           pending["seq"], FLAG_RETRANSMIT)
-
+    def on_join_timeout(self, missing_peers):
+        """Called when HELLO does not complete before the join deadline."""
+        print(
+            "[JOIN TIMEOUT] HELLO incomplete for peers: {}".format(
+                missing_peers
+            ),
+            flush=True
+        )
     def check_handshake_ready(self):
-        if self.handshake_ready:
+        if self.handshake_ready or self.join_timed_out:
             return
+        if self.handshake_started_at is not None:
+            elapsed = time.monotonic() - self.handshake_started_at
+
+            if elapsed >= T_JOIN_TIMEOUT:
+                missing = [
+                    peer_id
+                    for peer_id, channel in self.channels.items()
+                    if not (
+                        channel["hello_received"]
+                        and channel["hello_ack_received"]
+                        and channel["hello_transport_acked"]
+                        and channel["hello_ack_transport_acked"]
+                    )
+                ]
+
+
+                if missing:
+                    self.join_timed_out = True
+                    self.on_join_timeout(missing)
+                    return
         if not all(channel["hello_received"] and
                    channel["hello_ack_received"] and
                    channel["hello_transport_acked"] and
