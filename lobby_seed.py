@@ -80,9 +80,21 @@ class SeedLobbyPeer(HelloLobbyPeer):
 
 
     def broadcast_reliable(self, message_type, payload):
-        """One reliable message on every other peer's UDP channel."""
-        for peer_id in sorted(self.channels):
+        """Broadcast reliably to the appropriate active participants."""
+
+        if not getattr(self, "seed_finished", False):
+            # Before gameplay, exclude players removed during recovery.
+            target_ids = self.active_seed_peers() - {self.my_id}
+        else:
+            # Preserve the existing gameplay broadcasting behavior.
+            target_ids = set(self.channels)
+
+        for peer_id in sorted(target_ids):
             ch = self.channels[peer_id]
+
+            if ch["failed"]:
+                continue
+
             ch["queue"].append((message_type, dict(payload)))
             self.send_next(peer_id)
 

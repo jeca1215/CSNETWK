@@ -272,6 +272,48 @@ class HelloLobbyPeer(LobbyPeer):
             "[JOIN ABORTED] {}".format(reason),
             flush=True
         )
+    def complete_recovered_handshake(self, confirmed_peer_ids):
+        """Complete HELLO after surviving membership is confirmed."""
+        confirmed = set(confirmed_peer_ids)
+        original = {self.my_id} | set(self.channels)
+
+        if self.handshake_ready or self.join_aborted:
+            return False
+
+        if not self.join_timed_out:
+            return False
+
+        if not confirmed.issubset(original):
+            return False
+
+        if self.my_id not in confirmed or len(confirmed) < 3:
+            return False
+
+        # Never restore a participant already excluded locally.
+        if confirmed & self.disconnected_peers:
+            return False
+
+        # All locally retained peers must have completed HELLO.
+        for peer_id in confirmed - {self.my_id}:
+            channel = self.channels[peer_id]
+            if not all((
+                channel["hello_received"],
+                channel["hello_ack_received"],
+                channel["hello_transport_acked"],
+                channel["hello_ack_transport_acked"],
+            )):
+                return False
+
+        self.disconnected_peers.update(original - confirmed)
+        self.handshake_ready = True
+
+        print(
+            "[HELLO RECOVERED] Active peer IDs: {}".format(
+                sorted(confirmed)
+            ),
+            flush=True
+        )
+        return True
     def check_handshake_ready(self):
         if self.handshake_ready or self.join_timed_out or self.join_aborted:
             return
