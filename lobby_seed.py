@@ -53,6 +53,9 @@ class SeedLobbyPeer(HelloLobbyPeer):
         self.failed_ceremony = False
         self.message_handlers = {}
 
+    def active_seed_peers(self):
+        """Return the manifest IDs still participating in seed setup."""
+        return self.live_peer_ids()
     def register_handler(self, message_type, handler):
         """Register a handler for a game message type."""
     
@@ -213,7 +216,7 @@ class SeedLobbyPeer(HelloLobbyPeer):
         now = time.monotonic()
         if now - self.barrier_started > T_SEED_TIMEOUT:
             self.failed_ceremony = True
-            missing = set([self.my_id] + list(self.channels))
+            missing = self.active_seed_peers()
             if self.seed_phase == "COMMITTING":
                 missing -= set(self.commits)
             elif self.seed_phase == "REVEALING":
@@ -225,7 +228,7 @@ class SeedLobbyPeer(HelloLobbyPeer):
             print("Full drop/disconnection consensus will be implemented later.", flush=True)
             return
 
-        all_ids = set([self.my_id] + list(self.channels))
+        all_ids = self.active_seed_peers()
         if self.seed_phase == "COMMITTING" and all_ids <= set(self.commits):
             self.seed_phase = "REVEALING"
             self.barrier_started = now
@@ -258,7 +261,7 @@ class SeedLobbyPeer(HelloLobbyPeer):
 
     def derive_game_setup(self):
         """All peers derive identical results from the same public seed."""
-        ids = sorted([self.my_id] + list(self.channels))
+        ids = sorted(self.active_seed_peers())
         self.seed_bytes = sha256(b"".join(self.reveals[pid] for pid in ids))
 
         # RFC 7.6: one-byte unsigned manifest peer ID in ring hash.

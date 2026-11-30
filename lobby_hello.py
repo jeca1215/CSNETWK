@@ -20,7 +20,7 @@ RTO_INIT = 0.2
 RTO_MAX = 3.2
 RETRY_MAX = 6
 # Temporary testing value. Replace with the RFC's exact T_JOIN_TIMEOUT.
-T_JOIN_TIMEOUT = 15.0
+T_JOIN_TIMEOUT = 10.0
 
 
 class HelloLobbyPeer(LobbyPeer):
@@ -30,8 +30,21 @@ class HelloLobbyPeer(LobbyPeer):
         self.handshake_ready = False
         self.handshake_started_at = None
         self.join_timed_out = False
+        self.join_aborted = False
+
+        # Track participants excluded during HELLO recovery.
+        self.disconnected_peers = set()
+
         self.channels = {}
         self.my_id = None
+    def live_peer_ids(self):
+        """Return active manifest peer IDs, including ourselves."""
+        if self.my_id is None:
+            return set()
+
+        return (
+            {self.my_id} | set(self.channels)
+        ) - self.disconnected_peers
 
     def check_closed(self):
         """Extend the working lobby consensus without changing its behavior."""
@@ -126,6 +139,11 @@ class HelloLobbyPeer(LobbyPeer):
         if message["session_id"] != self.lobby_id.hex():
             return
         peer_id = message["sender_id"]
+            # Do not allow a late HELLO to revive a timed-out handshake.
+        if (self.join_timed_out or self.join_aborted) and \
+                message["message_type"] in (HELLO, HELLO_ACK):
+            self.log("[IGNORED] HELLO received after join timeout")
+            return
         if peer_id not in self.channels:
             return
         channel = self.channels[peer_id]
@@ -189,8 +207,19 @@ class HelloLobbyPeer(LobbyPeer):
             ),
             flush=True
         )
+    def abort_join(self, reason):
+        """Abort setup when too few participants remain."""
+        if self.join_aborted:
+            return
+
+        self.join_aborted = True
+        self.join_timed_out = True
+        print(
+            "[JOIN ABORTED] {}".format(reason),
+            flush=True
+        )
     def check_handshake_ready(self):
-        if self.handshake_ready or self.join_timed_out:
+        if self.handshake_ready or self.join_timed_out or self.join_aborted:
             return
         if self.handshake_started_at is not None:
             elapsed = time.monotonic() - self.handshake_started_at
@@ -210,7 +239,23 @@ class HelloLobbyPeer(LobbyPeer):
 
                 if missing:
                     self.join_timed_out = True
+                    self.disconnected_peers.update(missing)
                     self.on_join_timeout(missing)
+
+                    remaining = 1 + len(self.channels) - len(self.disconnected_peers)
+
+                    if remaining < 3:
+                        self.abort_join(
+                            "Only {} players remain after HELLO timeout; "
+                            "minimum is 3.".format(remaining)
+                        )
+                    else:
+                        print(
+                            "[JOIN RECOVERY PENDING] {} players remain. "
+                            "Waiting for coordinated membership recovery.".format(remaining),
+                            flush=True
+                        )
+
                     return
         if not all(channel["hello_received"] and
                    channel["hello_ack_received"] and
