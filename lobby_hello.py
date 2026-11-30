@@ -188,18 +188,19 @@ class HelloLobbyPeer(LobbyPeer):
         if message["session_id"] != self.lobby_id.hex():
             return
         peer_id = message["sender_id"]
-            # Do not allow a late HELLO to revive a timed-out handshake.
-                # Ignore late handshake messages from excluded peers.
-        if (peer_id in self.disconnected_peers
-                and message["message_type"] in (HELLO, HELLO_ACK)):
-            self.log("[IGNORED] HELLO from disconnected peer", peer_id)
-            return
 
-# An aborted session must not resume.
+        # An aborted session must never resume.
         if self.join_aborted:
             return
+
+        # Ignore all messages from disconnected participants.
+        if peer_id in self.disconnected_peers:
+            self.log("[IGNORED] Message from disconnected peer", peer_id)
+            return
+
         if peer_id not in self.channels:
             return
+
         channel = self.channels[peer_id]
         if source_address != channel["address"]:
             self.log("[IGNORED] Unexpected address for peer", peer_id, source_address)
@@ -296,6 +297,10 @@ class HelloLobbyPeer(LobbyPeer):
         # All locally retained peers must have completed HELLO.
         for peer_id in confirmed - {self.my_id}:
             channel = self.channels[peer_id]
+
+            if channel["failed"]:
+                return False
+
             if not all((
                 channel["hello_received"],
                 channel["hello_ack_received"],
