@@ -142,7 +142,14 @@ lists the tools they used below.
 > *[To be filled in by Yessica: tools used, and what they were used for.]*
 
 ### Member 3 (Andie)
-> *[To be filled in by Andie: tools used, and what they were used for.]*
+
+**Tool:** Claude (Anthropic), used through claude.ai.
+
+**How it was used:**
+
+- Reading the RFC and the rubric together to better understand the specifications.
+- Writing the first version of `board.py`, `cards.py`, `member3_rules.py`, `rules_protocol.py`, `scoring.py`
+- Made the tests for the Member 3 assigned parts and tasks under `test_member3_rules.py`, `test_member3_units.py`
 
 ### Member 4 (Lennard)
 
