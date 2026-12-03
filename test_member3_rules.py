@@ -23,6 +23,10 @@ class RulesBus(Bus):
     def run(self, limit=500000):
         for e in self.engines.values():
             e.start()
+        self.pump(limit)
+
+    def pump(self, limit=500000):
+        """Deliver messages until the network is idle (can be called again later)."""
         for _ in range(limit):
             ready = [k for k, q in self.channels.items() if q]
             if not ready:
@@ -135,6 +139,54 @@ class FullGameTests(unittest.TestCase):
         self.assertEqual(r.final[r.winner]["total"], max(s["total"] for s in r.final.values()))
 
 
+class SurvivorTests(unittest.TestCase):
+    def test_three_survivors_of_four_finish_with_identical_results(self):
+        bus = make_game(4, seed="dead", live=[0, 1, 3])
+        bus.run()
+        finished(bus)
+        engines = list(bus.engines.values())
+        for e in engines:
+            self.assertEqual(e.violations, [])
+            self.assertEqual(e.rules.final, engines[0].rules.final)
+            self.assertNotIn(2, e.rules.final)               # the dead seat is not scored
+        self.assertEqual(bus.errors, [])
+
+
+class MilitaryAndLogTests(unittest.TestCase):
+    def test_military_matches_an_independent_recount_from_the_public_log(self):
+        for k in (3, 4, 5):
+            bus = make_game(k, seed="mil{}".format(k), bus_seed=k)
+            bus.run()
+            finished(bus)
+            r = bus.engines[0].rules
+            cat = r.cat
+            shields = {a: {s: 0 for s in range(k)} for a in (1, 2, 3)}
+            for seat, board in r.boards.items():
+                # shields of cards, counted by the Age they were built in
+                for age, turn, s, a in r.public_log:
+                    if s != seat:
+                        continue
+                    if a["action"] == BUILD:
+                        gain = cat.card(a["card_id"]).effect.shields
+                    elif a["action"] == WONDER_STAGE:
+                        gain = board.stages[a["stage_index"] - 1].effect.shields
+                    else:
+                        gain = 0
+                    for later in range(age, 4):
+                        shields[later][seat] += gain
+            expected = {s: [] for s in range(k)}
+            for age in (1, 2, 3):
+                for seat in range(k):
+                    for other in ((seat - 1) % k, (seat + 1) % k):
+                        if shields[age][seat] > shields[age][other]:
+                            expected[seat].append({1: 1, 2: 3, 3: 5}[age])
+                        elif shields[age][seat] < shields[age][other]:
+                            expected[seat].append(-1)
+                self.assertEqual(r.shields_by_age[age], shields[age])
+            for seat in range(k):
+                self.assertEqual(sorted(r.tokens[seat]), sorted(expected[seat]), (k, seat))
+
+
 class CheatingTests(unittest.TestCase):
     def test_free_ride_announce_is_detected(self):
         """A peer that announces a paid BUILD as zero-cost is flagged by the others."""
@@ -168,18 +220,63 @@ class CheatingTests(unittest.TestCase):
         errors = [p for _, _, t, p in bus.sent if t == ERROR]
         self.assertTrue(any(p["code"] == AGE_MISMATCH and p["offending_peer"] == 1 for p in errors))
 
-    def test_lying_score_report_is_flagged_and_blocks_game_end(self):
+    def settle_after_dispute(self, bus, now):
+        """Honest peers wait T_SCORE_TIMEOUT for a corrected report. Move the fake
+        clock past it and let the network run again."""
+        now[0] = 100.0
+        bus.tick_all()
+        bus.pump()
+
+    def test_lying_score_report_is_reported_and_game_still_closes(self):
         def tamper(src, dst, t, p):
             if t == SCORE_REPORT and src == 2:
                 p = dict(p, treasury=p["treasury"] + 1, total=p["total"] + 1)
             return p
 
-        bus = make_game(3, seed="score", tamper=tamper)
+        now = [0.0]
+        bus = make_game(3, seed="score", tamper=tamper, clock=lambda: now[0])
         bus.run()
         errors = [p for _, _, t, p in bus.sent if t == ERROR]
-        self.assertTrue(any(p["code"] == SCORE_MISMATCH and p["offending_peer"] == 2 for p in errors))
-        for seat in (0, 1):        # honest peers refuse to close the session
-            self.assertFalse(bus.engines[seat].rules.game_over)
+        self.assertTrue(any(p["code"] == SCORE_MISMATCH and p["offending_peer"] == 2
+                            for p in errors))
+        self.assertFalse(bus.engines[0].rules.game_over)      # still inside the grace period
+        self.settle_after_dispute(bus, now)
+        truth = bus.engines[2].rules.final                    # seat 2 computed honestly itself
+        for seat in (0, 1):
+            r = bus.engines[seat].rules
+            self.assertTrue(r.game_over, "seat {} hung".format(seat))
+            self.assertEqual(r.final, truth)                  # scores come from the Public Log
+        sent = [(s, p) for s, _, t, p in bus.sent if t == GAME_END and s in (0, 1)]
+        self.assertEqual(len(sent), 4)                        # once per honest peer per receiver
+        for _, p in sent:
+            self.assertEqual({r["seat"]: r["total"] for r in p["final_scores"]},
+                             {s: truth[s]["total"] for s in truth})
+
+    def test_report_whose_total_is_not_the_sum_is_handled(self):
+        def tamper(src, dst, t, p):
+            return dict(p, total=p["total"] + 3) if t == SCORE_REPORT and src == 1 else p
+
+        now = [0.0]
+        bus = make_game(3, seed="sum2", tamper=tamper, clock=lambda: now[0])
+        bus.run()
+        errors = [p for _, _, t, p in bus.sent if t == ERROR]
+        self.assertTrue(any(p["code"] == SCORE_MISMATCH and p["offending_peer"] == 1
+                            for p in errors))
+        self.settle_after_dispute(bus, now)
+        for seat in (0, 2):
+            self.assertTrue(bus.engines[seat].rules.game_over)
+
+    def test_every_peer_lying_about_scores_does_not_hang(self):
+        """If everybody disagrees (for example a real scoring bug), nobody waits forever."""
+        def tamper(src, dst, t, p):
+            return dict(p, guilds=p["guilds"] + 1, total=p["total"] + 1) if t == SCORE_REPORT else p
+
+        now = [0.0]
+        bus = make_game(3, seed="all", tamper=tamper, clock=lambda: now[0])
+        bus.run()
+        self.settle_after_dispute(bus, now)
+        for e in bus.engines.values():
+            self.assertTrue(e.rules.game_over)
 
 
 def stub_ctx(my_seat=0, wonders=None, clock=None):
@@ -265,6 +362,34 @@ class TradingScenarioTests(unittest.TestCase):
         self.assertTrue(any(m[1] == ERROR and m[2]["code"] == MALFORMED_MESSAGE for m in self.sent))
         self.assertEqual(self.rules.poll_resolve().action, DISCARD)
 
+    def test_trade_moves_coins_between_buyer_and_seller(self):
+        """Seat 0 buys 1 Ore from seat 1 (right). After the turn: buyer 3-2, seller 3+2."""
+        announce = {"action": BUILD, "age": 1, "turn": 1, "card_id": "Barracks",
+                    "cost_paid": {"coins": 2, "resources_bought": [
+                        {"from_seat": 1, "resource": "ORE", "qty": 1}]}}
+        self.assertIsNone(self.rules.on_action_announce(0, announce))
+        self.assertEqual([b.coins for b in self.rules.boards.values()], [3, 3, 3])   # not yet
+        self.rules.legal_actions(1, 2, ["Altar"])
+        self.assertEqual([b.coins for b in self.rules.boards.values()], [1, 5, 3])
+
+    def test_cannot_buy_what_neighbours_do_not_make_or_overspend(self):
+        no_seller = {"action": BUILD, "age": 1, "turn": 1, "card_id": "Barracks",
+                     "cost_paid": {"coins": 2, "resources_bought": [
+                         {"from_seat": 2, "resource": "ORE", "qty": 1}]}}   # Alexandria has no ore
+        self.assertIsNotNone(self.rules.on_action_announce(0, no_seller))
+        wrong_price = {"action": BUILD, "age": 1, "turn": 2, "card_id": "Barracks",
+                       "cost_paid": {"coins": 1, "resources_bought": [
+                           {"from_seat": 1, "resource": "ORE", "qty": 1}]}}
+        self.assertIsNotNone(self.rules.on_action_announce(0, wrong_price))
+
+    def test_offer_quantity_counts_every_ore_source(self):
+        sctx, ssent = stub_ctx(my_seat=1)
+        seller = Member3Rules()
+        seller.attach(sctx)
+        seller.boards[1].add_card("Ore Vein")                 # Rhodos start Ore + Ore Vein
+        seller.on_message(0, RESOURCE_QUERY, {"resource": "ORE", "qty": 2})
+        self.assertEqual(ssent[-1][2]["qty_available"], 2)
+
     def test_olympia_free_build_inferred_once_per_age(self):
         wonders = {0: ("Olympia", "A"), 1: ("Rhodos", "A"), 2: ("Alexandria", "A")}
         ctx, sent = stub_ctx(wonders=wonders)
@@ -281,6 +406,75 @@ class TradingScenarioTests(unittest.TestCase):
         self.assertIsNotNone(r.on_action_announce(0, zero("Walls", 2)))     # spent for Age I
         r.legal_actions(2, 1, ["Walls"])
         self.assertTrue(r.free_ok(0, 2))                                   # refreshed in Age II
+
+
+class DisputeScenarioTests(unittest.TestCase):
+    def setUp(self):
+        self.now = [0.0]
+        self.ctx, self.sent = stub_ctx()
+        self.rules = Member3Rules(clock=lambda: self.now[0])
+        self.rules.attach(self.ctx)
+        self.rules.begin_game_end()
+        self.truth = self.rules.final
+        self.sent.clear()
+
+    def report(self, seat, **changes):
+        from rules_protocol import make_score_report
+        scores = dict(self.truth[seat])
+        scores.update(changes)
+        return make_score_report(scores)
+
+    def game_ends(self):
+        return [m for m in self.sent if m[1] == GAME_END]
+
+    def test_wrong_score_sends_the_right_error(self):
+        self.rules.on_message(1, SCORE_REPORT, self.report(1, treasury=5))
+        errors = [m[2] for m in self.sent if m[1] == ERROR]
+        self.assertEqual(len(errors), 1)
+        self.assertEqual((errors[0]["code"], errors[0]["offending_peer"]),
+                         (SCORE_MISMATCH, 1))
+        self.assertIn("treasury", errors[0]["detail"])
+
+    def test_waits_then_closes_with_public_log_scores(self):
+        self.rules.on_message(1, SCORE_REPORT, self.report(1, treasury=5))
+        self.rules.on_message(2, SCORE_REPORT, self.report(2))
+        self.assertEqual(self.game_ends(), [])               # grace period
+        self.now[0] = 9.0
+        self.rules.tick()
+        self.assertEqual(self.game_ends(), [])
+        self.now[0] = 10.0
+        self.rules.tick()
+        self.rules.tick()
+        self.assertEqual(len(self.game_ends()), 1)           # exactly once
+        rows = self.game_ends()[0][2]["final_scores"]
+        self.assertEqual({r["seat"]: r["total"] for r in rows},
+                         {s: self.truth[s]["total"] for s in self.truth})
+
+    def test_corrected_report_closes_immediately(self):
+        self.rules.on_message(1, SCORE_REPORT, self.report(1, treasury=5))
+        self.rules.on_message(2, SCORE_REPORT, self.report(2))
+        self.rules.on_message(1, SCORE_REPORT, self.report(1))        # fixed
+        self.assertEqual(len(self.game_ends()), 1)
+        self.assertTrue(self.rules.game_over)
+
+    def test_disclosure_lists_the_cards(self):
+        self.rules.boards[1].add_card("Altar")
+        self.assertIn("Altar", self.rules.disclosure(1))
+
+    def test_malformed_report_is_an_error_not_a_hang(self):
+        self.rules.on_message(1, SCORE_REPORT, {"military": 0})       # missing fields
+        self.rules.on_message(2, SCORE_REPORT, self.report(2))
+        self.assertTrue(any(m[1] == ERROR and m[2]["code"] == MALFORMED_MESSAGE
+                            for m in self.sent))
+        self.now[0] = 10.0
+        self.rules.tick()
+        self.assertTrue(self.rules.game_over)
+
+    def test_missing_report_waits_for_member4(self):
+        self.rules.on_message(1, SCORE_REPORT, self.report(1))
+        self.now[0] = 50.0
+        self.rules.tick()
+        self.assertFalse(self.rules.game_over)               # seat 2 never reported
 
 
 class BeforeAttachTests(unittest.TestCase):

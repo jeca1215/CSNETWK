@@ -9,6 +9,10 @@ Validators raise ProtocolError with an RFC 8.2 error code.
 from draft_protocol import (AGES, MALFORMED_MESSAGE, RESOURCES, ProtocolError,
                             _is_int, _require)
 
+# RFC 8.2 error codes used by Member 3's messages
+AGE_MISMATCH = "AGE_MISMATCH"
+SCORE_MISMATCH = "SCORE_MISMATCH"
+
 RESOURCE_QUERY = 0x0E
 RESOURCE_OFFER = 0x0F
 RESOURCE_BUY = 0x10
@@ -118,7 +122,8 @@ def parse_score_report(payload):
         out[f] = _int_field(payload, f, None if f == "military" else 0)
     out["total"] = _int_field(payload, "total")
     if out["total"] != sum(out[f] for f in SCORE_FIELDS):
-        raise ProtocolError(MALFORMED_MESSAGE, "total does not equal the sum of the 7 categories")
+        # RFC 7.11: a wrong sum is treated like any other cross-check disagreement
+        raise ProtocolError(SCORE_MISMATCH, "total does not equal the sum of the 7 categories")
     return out
 
 

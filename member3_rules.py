@@ -21,7 +21,7 @@ from draft_interfaces import GameRulesInterface, ResolveResult
 from draft_protocol import (BUILD, DISCARD, ERROR, MALFORMED_MESSAGE, OUT_OF_PHASE,
                             WONDER_STAGE, ProtocolError, left_neighbor, right_neighbor,
                             slot_index)
-from rules_protocol import (AGE_END, GAME_END, RESOURCE_BUY, RESOURCE_OFFER, RESOURCE_QUERY,
+from rules_protocol import (AGE_END, AGE_MISMATCH, GAME_END, SCORE_MISMATCH, RESOURCE_BUY, RESOURCE_OFFER, RESOURCE_QUERY,
                             RULES_MESSAGE_NAMES, RULES_MESSAGE_TYPES, SCORE_FIELDS, SCORE_REPORT,
                             T_AGE_END_TIMEOUT, T_RESOURCE_TIMEOUT, T_SCORE_TIMEOUT,
                             make_age_end, make_game_end, make_resource_buy, make_resource_offer,
@@ -29,9 +29,6 @@ from rules_protocol import (AGE_END, GAME_END, RESOURCE_BUY, RESOURCE_OFFER, RES
                             parse_game_end, parse_resource_buy, parse_resource_offer,
                             parse_resource_query, parse_score_report)
 from scoring import count_for, resolve_military, score_seat, winner_seat
-
-AGE_MISMATCH = "AGE_MISMATCH"
-SCORE_MISMATCH = "SCORE_MISMATCH"
 
 
 class Member3Rules(GameRulesInterface):
@@ -77,6 +74,8 @@ class Member3Rules(GameRulesInterface):
         self.final = None                      # seat -> scores, filled in at game end
         self.score_rx = {}
         self.score_flagged = set()
+        self.disputes = {}                     # seat -> time we found its SCORE_REPORT wrong
+        self.game_end_flagged = set()
         self.score_started = None
         self.game_end_rx = {}
         self.game_end_sent = False
@@ -454,7 +453,12 @@ class Member3Rules(GameRulesInterface):
             elif msg_type == AGE_END:
                 self._on_age_end(sender_seat, parse_age_end(payload))
             elif msg_type == SCORE_REPORT:
-                self._on_score_report(sender_seat, parse_score_report(payload))
+                try:
+                    report = parse_score_report(payload)
+                except ProtocolError as error:
+                    self._on_unusable_score_report(sender_seat, error)
+                    return
+                self._on_score_report(sender_seat, report)
             elif msg_type == GAME_END:
                 self._on_game_end(sender_seat, parse_game_end(payload))
             else:
@@ -592,7 +596,44 @@ class Member3Rules(GameRulesInterface):
 
     def _on_score_report(self, sender, msg):
         self.score_rx[sender] = msg
+        if sender in self.disputes:
+            self.log("Seat {} sent a new SCORE_REPORT; checking it again.".format(sender))
+            del self.disputes[sender]
+            self.score_flagged.discard(sender)
         self._check_scores()
+
+    def _on_unusable_score_report(self, sender, error):
+        """The report cannot be used (for example its total is not the sum of the
+        categories). RFC 7.11 treats that like any other disagreement. The seat still
+        counts as having reported, otherwise everybody would wait for it forever."""
+        self.score_rx[sender] = None
+        self.report_problem(sender, error.code, "SCORE_REPORT: " + error.detail)
+        self._start_dispute(sender)
+        self._check_scores()
+
+    def _start_dispute(self, seat):
+        self.score_flagged.add(seat)
+        if seat not in self.disputes:
+            self.disputes[seat] = self.clock()
+            self.log("Seat {} has {}s to send a corrected SCORE_REPORT. If it does not, "
+                     "we close using the scores computed from the Public Log."
+                     .format(seat, T_SCORE_TIMEOUT))
+            self.log(self.disclosure(seat))
+
+    def disclosure(self, seat):
+        """The supporting detail RFC 7.11 asks the accused peer to give. Builds are
+        public, so every peer can already list what the seat built."""
+        board = self.boards[seat]
+        mine = self.final.get(seat) if self.final else None
+        text = "Disclosure for seat {} ({} {}): built {}; stages {}/{}; coins {}; tokens {}".format(
+            seat, board.wonder, board.side, board.built, board.stages_built, len(board.stages),
+            board.coins, self.tokens.get(seat))
+        if mine is not None:
+            parts = []
+            for field in SCORE_FIELDS + ("total",):
+                parts.append("{}={}".format(field, mine[field]))
+            text += "; Public Log score: " + ", ".join(parts)
+        return text
 
     def _check_scores(self):
         if self.final is None:
@@ -600,29 +641,34 @@ class Member3Rules(GameRulesInterface):
 
         # 1. Compare every report with what we computed for that seat
         for seat in self.score_rx:
-            if seat in self.score_flagged or seat not in self.final:
-                continue
             report = self.score_rx[seat]
+            if report is None or seat in self.score_flagged or seat not in self.final:
+                continue
             mine = self.final[seat]
             differences = {}
             for field in SCORE_FIELDS + ("total",):
                 if report[field] != mine[field]:
                     differences[field] = (report[field], mine[field])
             if differences:
-                self.score_flagged.add(seat)
                 self.report_problem(seat, SCORE_MISMATCH,
                                     "SCORE_REPORT differs from the Public Log (reported, computed): "
                                     + str(differences))
+                self._start_dispute(seat)
 
-        # 2. Send GAME_END once, only when everyone's report agrees
-        if self.game_end_sent or len(self.score_flagged) > 0 or self.seat not in self.score_rx:
+        # 2. Send GAME_END once everyone has reported and every dispute is settled
+        if self.game_end_sent or self.seat not in self.score_rx:
             return
-        for seat in self.live():
+        live = self.live()
+        for seat in live:
             if seat not in self.score_rx:
                 return
+        now = self.clock()
+        for seat in self.disputes:
+            if seat in live and now - self.disputes[seat] < T_SCORE_TIMEOUT:
+                return      # still giving that seat time to correct its report
 
         live_scores = {}
-        for seat in self.live():
+        for seat in live:
             live_scores[seat] = self.final[seat]
         self.winner = winner_seat(live_scores)
         rows = []
@@ -631,6 +677,10 @@ class Member3Rules(GameRulesInterface):
                          "coins": live_scores[seat]["coins"]})
         self.game_end_sent = True
         self.ctx.broadcast(GAME_END, make_game_end(self.winner, rows))
+        disputed = sorted(seat for seat in self.disputes if seat in live)
+        if disputed:
+            self.log("Closing with disputed report(s) from seat(s) {}: the final scores come "
+                     "from the Public Log.".format(disputed))
         self.log("GAME_END: winner is seat {}. Scores: {}".format(
             self.winner, [(r["seat"], r["total"], r["coins"]) for r in rows]))
 
@@ -649,7 +699,8 @@ class Member3Rules(GameRulesInterface):
         for seat in mine:
             if seat not in rows or rows[seat]["total"] != mine[seat]["total"]:
                 problem = True
-        if problem:
+        if problem and sender not in self.game_end_flagged:
+            self.game_end_flagged.add(sender)
             self.report_problem(sender, SCORE_MISMATCH, "GAME_END does not match our result")
 
     # ------------------------------------------------------------------
