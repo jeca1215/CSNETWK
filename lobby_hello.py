@@ -307,14 +307,15 @@ class HelloLobbyPeer(LobbyPeer):
             ),
             flush=True
         )
-    def abort_join(self, reason):
-        """Fail closed rather than continue with inconsistent membership."""
+    def abort_join(self, reason, disconnect_reason="QUORUM_LOST", subject_peer_id=None):
+        """Fail closed; report the correct reason to the remaining peers."""
         if self.join_aborted:
             return
         self.join_aborted = True
         print("[SESSION ABORTED] {}".format(reason), flush=True)
         if self.my_id is not None:
-            payload = {"reason": "QUORUM_LOST", "peer_id": self.my_id,
+            payload = {"reason": disconnect_reason,
+                       "peer_id": self.my_id if subject_peer_id is None else subject_peer_id,
                        "phase": self.recovery_phase or ("SEED" if self.handshake_ready else "HELLO")}
             for peer_id in self.channels:
                 try:
