@@ -25,6 +25,8 @@ class DraftContext:
     live_seats: Callable[[], FrozenSet[int]]
     log: Callable[[str], None]
     liveness: object = None    # Member 4: lets Member 3's rules report timeouts to liveness.py
+    report_violation: object = None   # Member 2 - Yessica: (seat, code, detail) -> ERROR broadcast + Member 4
+    clock: object = None   # Member 2 - Yessica: same clock as the engine, for Member 3's timers
 
 
 @dataclass

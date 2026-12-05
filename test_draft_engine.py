@@ -13,7 +13,7 @@ from deck import deal_age, load_database_strict
 from draft_engine import COMPLETE, DraftEngine
 from draft_interfaces import (GameRulesInterface, LivenessInterface,
                               PendingMember3Rules, ResolveResult)
-from draft_protocol import (ACTION_ANNOUNCE, ACTIONS, BUILD, CARD_COMMIT, CARD_REVEAL,
+from draft_protocol import (ACTION_ANNOUNCE, ACTIONS, BUILD, CARD_COMMIT, CARD_REVEAL, ERROR,
                             COMMITMENT_MISMATCH, DISCARD, HAND_PASS, OUT_OF_PHASE,
                             WONDER_STAGE, make_card_commit, pass_target)
 
@@ -110,6 +110,11 @@ class Bus:
 
             def report_violation(self, off, code, detail):
                 bus.errors.append((seat, off, code))
+                # Like DraftPeer: the real transport broadcasts ERROR (RFC 11.2).
+                for dst in bus.engines:
+                    if dst != seat:
+                        bus.sent.append((seat, dst, ERROR, {"code": code, "offending_peer": off,
+                                                            "detail": detail}))
         return T()
 
     def enqueue(self, src, dst, t, p):
@@ -334,6 +339,24 @@ class ViolationTests(unittest.TestCase):
         e.tick()
         self.assertEqual(e.liveness.timeouts[0][2], "CARD_COMMIT")
         self.assertEqual(e.liveness.timeouts[0][3], frozenset({1, 2}))
+
+    def test_rules_can_report_violation_through_engine(self):
+        bus, _ = make_game(3)
+        e = bus.engines[0]
+        seen = []
+        e.liveness.on_protocol_violation = lambda seat, code, detail: seen.append((seat, code))
+        e.start()
+        e.rules.ctx.report_violation(2, "SCORE_MISMATCH", "total does not match")
+        self.assertEqual(e.violations[-1][:2], (2, "SCORE_MISMATCH"))
+        self.assertIn((0, 2, "SCORE_MISMATCH"), bus.errors)   # ERROR broadcast
+        self.assertEqual(seen, [(2, "SCORE_MISMATCH")])        # reached Member 4
+
+    def test_rules_get_engine_clock(self):
+        now = [5.0]
+        bus, _ = make_game(3, clock=lambda: now[0])
+        e = bus.engines[0]
+        e.start()
+        self.assertEqual(e.rules.ctx.clock(), 5.0)
 
 
 class InteractiveChoiceTests(unittest.TestCase):
