@@ -53,6 +53,10 @@ class SeedLobbyPeer(HelloLobbyPeer):
         self.failed_ceremony = False
         self.message_handlers = {}
         self.seed_recovery_from = None
+        self.ring_abort_reason = None
+        self.ring_abort_disconnect_reason = None
+        self.ring_abort_started_at = None
+        self.ring_abort_offender_id = None
 
     def active_seed_peers(self):
         """Return the manifest IDs still participating in seed setup."""
@@ -102,16 +106,56 @@ class SeedLobbyPeer(HelloLobbyPeer):
     def check_handshake_ready(self):
         """The inherited UDP event loop calls this on every iteration."""
         super().check_handshake_ready()
+        if self.ring_abort_reason is not None:
+            self.check_ring_abort_progress()
+            return
         if self.handshake_ready and self.seed_phase == "WAITING_FOR_HELLO":
             self.start_seed()
         if self.handshake_ready and not self.failed_ceremony:
             self.check_seed_progress()
 
+    def schedule_ring_abort(self, explanation, reason="PROTOCOL_VIOLATION", offender_id=None):
+        """Stop seed progress, but allow queued reliable ERRORs to be delivered."""
+        if self.ring_abort_reason is not None or self.join_aborted:
+            return
+        self.ring_abort_reason = explanation
+        self.ring_abort_disconnect_reason = reason
+        self.ring_abort_offender_id = offender_id
+        self.ring_abort_started_at = time.monotonic()
+        self.failed_ceremony = True
+        self.seed_phase = "ABORTING"
+        print("[RING ABORT PENDING] " + explanation, flush=True)
+
+    def check_ring_abort_progress(self):
+        """Keep servicing ACKs/retries until ERROR is sent or a grace period passes."""
+        if self.ring_abort_reason is None or self.join_aborted:
+            return
+        # ERROR is ordered behind any earlier reliable RING_CONFIRM on each channel.
+        # Do not terminate the UDP thread while an ERROR remains queued/pending.
+        waiting_for_error = False
+        for pid in self.active_seed_peers() - {self.my_id}:
+            ch = self.channels[pid]
+            if ch["failed"]:
+                continue
+            pending = ch["pending"]
+            if pending is not None and pending["type"] == ERROR:
+                waiting_for_error = True
+            if any(msg_type == ERROR for msg_type, _ in ch["queue"]):
+                waiting_for_error = True
+        if (not waiting_for_error or
+                time.monotonic() - self.ring_abort_started_at >= 2 * T_SEED_TIMEOUT):
+            self.abort_join(self.ring_abort_reason,
+                            disconnect_reason=self.ring_abort_disconnect_reason,
+                            subject_peer_id=self.ring_abort_offender_id)
+
     def begin_seed_recovery(self, missing, reason="TIMEOUT"):
         """Exclude a locally failed peer before the seed is finalized."""
         if self.seed_phase == "CONFIRMING":
-            # Ring already derived; changing it silently risks divergent decks.
-            self.abort_join("RING_CONFIRM failed after ring derivation; aborting safely")
+            # Section 7.6 requires error reporting on RING_CONFIRM disagreements.
+            # Do not silently recompute a ring already announced to the session.
+            self.schedule_ring_abort("RING_CONFIRM failure; session stopped before dealing",
+                                     "TIMEOUT" if reason == "TIMEOUT" else "PROTOCOL_VIOLATION",
+                                     offender_id=sorted(missing)[0] if missing else None)
             return
         if self.seed_phase not in ("COMMITTING", "REVEALING"):
             return
@@ -137,7 +181,12 @@ class SeedLobbyPeer(HelloLobbyPeer):
         if self.failed_ceremony or peer_id in self.disconnected_peers:
             return
         print("[PROTOCOL VIOLATION] Peer {}: {}".format(peer_id, reason), flush=True)
-        code = "COMMITMENT_MISMATCH" if "commitment" in reason.lower() or "reveal" in reason.lower() else "RING_MISMATCH"
+        if "malformed" in reason.lower():
+            code = "MALFORMED_MESSAGE"
+        elif "commitment" in reason.lower() or "reveal" in reason.lower():
+            code = "COMMITMENT_MISMATCH"
+        else:
+            code = "RING_MISMATCH"
         payload = {"code": code,
                    "offending_peer": self.seat_of.get(peer_id, 0) if self.seat_of else 0,
                    "detail": "Pre-seat manifest peer {}: {}".format(peer_id, reason),
@@ -251,6 +300,14 @@ class SeedLobbyPeer(HelloLobbyPeer):
             if missing:
                 print("[SEED TIMEOUT] Missing {} during {}".format(
                     sorted(missing), self.seed_phase), flush=True)
+                if self.seed_phase == "CONFIRMING":
+                    for pid in sorted(missing):
+                        self.broadcast_reliable(ERROR, {
+                            "code": "TIMEOUT",
+                            "offending_peer": self.seat_of[pid],
+                            "offending_peer_id": pid,
+                            "detail": "RING_CONFIRM not received from peer {}".format(pid),
+                        })
                 self.begin_seed_recovery(missing)
                 return
         if self.seed_phase == "COMMITTING" and active <= set(self.commits):
