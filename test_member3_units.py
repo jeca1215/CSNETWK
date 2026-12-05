@@ -230,6 +230,41 @@ class MessageTests(unittest.TestCase):
             parse_score_report(p)
 
 
+class SupportDetailTests(unittest.TestCase):
+    SCORES = {"military": 0, "treasury": 1, "wonder": 0, "civilian": 2,
+              "scientific": 0, "commercial": 0, "guilds": 0}
+    SUPPORT = {"built": ["Altar", "Loom"], "stages": 1, "coins": 4, "tokens": [3, -1]}
+
+    def test_support_round_trips(self):
+        payload = make_score_report(self.SCORES, self.SUPPORT)
+        self.assertEqual(parse_score_report(payload)["support"], self.SUPPORT)
+
+    def test_report_without_support_is_still_valid(self):
+        payload = make_score_report(self.SCORES)
+        self.assertNotIn("support", payload)
+        self.assertIsNone(parse_score_report(payload)["support"])
+
+    def test_bad_support_is_ignored_not_fatal(self):
+        for bad in ("text", {"built": "Altar"}, {"built": [1], "stages": 0, "coins": 0, "tokens": []},
+                    {"built": [], "stages": True, "coins": 0, "tokens": []},
+                    {"built": [], "stages": 0, "coins": 0, "tokens": ["x"]}):
+            payload = make_score_report(self.SCORES)
+            payload["support"] = bad
+            parsed = parse_score_report(payload)                 # must not raise
+            self.assertIsNone(parsed["support"])
+            self.assertEqual(parsed["total"], 3)
+
+    def test_worst_case_report_fits_in_one_packet(self):
+        from packet import create_packet, create_session_id
+        names = sorted((c.card_id for c in CAT.all_cards()), key=len, reverse=True)
+        support = {"built": (names * 3)[:21], "stages": 4, "coins": 199,
+                   "tokens": [5, 5, 5, 3, 3, 1, -1, -1, -1, -1]}
+        scores = dict(self.SCORES, military=-12, treasury=99, civilian=99)
+        packet = create_packet(0x12, make_score_report(scores, support),
+                               create_session_id("room"), 1, sequence_number=99)
+        self.assertLess(len(packet), 1200)
+
+
 class ProdBoard(Board):
     """A board with extra production added, so we can give it exactly a stage's cost."""
 
