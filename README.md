@@ -125,7 +125,7 @@ Expected: `Ran 119 tests ... OK`.
 | Message serialisation/deserialisation (all message types) | Erylle | Yessica | Andie | Lennard |
 | Verbose mode (message logging, toggle on/off) | Erylle | | | Lennard |
 | Testing & interoperability | | | | Lennard |
-| README / documentation / AI disclosure | | | | Lennard |
+| README / documentation / AI disclosure | Yessica | | | Lennard |
 
 ---
 
@@ -139,7 +139,16 @@ lists the tools they used below.
 > *[To be filled in by Erylle: tools used, and what they were used for.]*
 
 ### Member 2 (Yessica)
-> *[To be filled in by Yessica: tools used, and what they were used for.]*
+**Tool:** Claude (Anthropic), used through claude.ai.
+
+**How it was used:**
+
+- Reading and understanding the RFC, particularly specific requirements and potentially conflicting sections.
+- Identifying ambiguities and inconsistencies in the RFC, such as the Babylon B and Halikarnassus conflicts.
+- Reviewing the engine implementation against the RFC and identifying potential issues for manual verification.
+- Debugging errors, reviewing logs, and identifying causes of failed tests.
+- Suggesting test cases and edge cases, particularly for `HAND_PASS`.
+- Drafting team updates and reviewing teammates’ requests against the RFC before making changes.
 
 ### Member 3 (Andie)
 > *[To be filled in by Andie: tools used, and what they were used for.]*
