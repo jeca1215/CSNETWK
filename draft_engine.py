@@ -27,6 +27,7 @@ from draft_protocol import (ACTION_ANNOUNCE, ACTIONS, BUILD, CARD_COMMIT, CARD_R
                             parse_action_announce, parse_card_commit, parse_card_reveal,
                             parse_hand_pass, pass_source, pass_target, slot_index,
                             verify_commitment)
+from rules_protocol import T_RESOURCE_TIMEOUT
 
 T_TURN_TIMEOUT = 8.0  # RFC Section 10
 
@@ -294,14 +295,19 @@ class DraftEngine:
         return self.live() - set(table[self.slot])
 
     def _check_timeout(self, barrier, missing):
-        if self.clock() - self.barrier_started < self.turn_timeout:
+        # A neighbour can be resolving RESOURCE_QUERY for two complete 5 s
+        # windows.  Do not give that buyer a turn-barrier strike at 8 s.
+        timeout = self.turn_timeout
+        if barrier == "HAND_PASS/ACTION_ANNOUNCE":
+            timeout = max(timeout, 2 * T_RESOURCE_TIMEOUT)
+        if self.clock() - self.barrier_started < timeout:
             return
         key = (self.slot, barrier)
         if key in self.timeouts_reported:
             return
         self.timeouts_reported.add(key)
         self.log("[TIMEOUT] {} {} barrier exceeded {:.0f}s; missing seat(s) {}".format(
-            self._label(), barrier, self.turn_timeout, sorted(missing)))
+            self._label(), barrier, timeout, sorted(missing)))
         self.liveness.on_barrier_timeout(self.age, self.turn, barrier, frozenset(missing))
 
     def _tick_once(self):
