@@ -161,7 +161,7 @@ lists the tools they used below.
 - Git help (branching, committing) and drafting this README.
 
 **How it was checked:** all 119 unit tests and full 3-player games were run on
-Lennard's Windows laptop; the game results matched on every peer.
+My Windows laptop; the game results matched on every peer.
 
 I reviewed the Member 4 code and ran the tests through the terminal to check that
 the output was correct. I also confirmed that the peers produced matching liveness,
