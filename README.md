@@ -142,7 +142,14 @@ lists the tools they used below.
 > *[To be filled in by Yessica: tools used, and what they were used for.]*
 
 ### Member 3 (Andie)
-> *[To be filled in by Andie: tools used, and what they were used for.]*
+
+**Tool:** Claude (Anthropic), used through claude.ai.
+
+**How it was used:**
+
+- Reading the RFC and the rubric together to better understand the specifications.
+- Writing the first version of `board.py`, `cards.py`, `member3_rules.py`, `rules_protocol.py`, `scoring.py`
+- Made the tests for the Member 3 assigned parts and tasks under `test_member3_rules.py`, `test_member3_units.py`
 
 ### Member 4 (Lennard)
 
@@ -161,9 +168,11 @@ lists the tools they used below.
 - Git help (branching, committing) and drafting this README.
 
 **How it was checked:** all 119 unit tests and full 3-player games were run on
-Lennard's Windows laptop; the game results matched on every peer.
+My Windows laptop; the game results matched on every peer.
 
-> *[Lennard: add how you reviewed the code, e.g. read through each file and the strike/incident logic.]*
+I reviewed the Member 4 code and ran the tests through the terminal to check that
+the output was correct. I also confirmed that the peers produced matching liveness,
+disconnection, and final-game results.
 
 ---
 
@@ -192,19 +201,28 @@ Lennard's Windows laptop; the game results matched on every peer.
 
 ### Rules and scoring (Member 3)
 - **Zero-cost BUILDs:** the RFC says an all-zero `cost_paid` must be a chain, but
-  that would reject cards paid entirely by the builder's own production, so
-  those are also accepted.
+  that would reject free-card effects and cards paid entirely by the builder's
+  own production, so chain, free-card and own-production builds are accepted.
+- **`cost_paid.coins` is the total number of coins spent**, including card cost
+  and resource purchases, rather than only the printed card cost.
 - **Wonder stages** must be paid from the builder's own production (the RFC only
   defines trading for BUILD, and the WONDER_STAGE announce has no `cost_paid`).
-- **Unsupported Wonder abilities:** abilities that need messages the RFC does not
-  define (e.g. Babylon B, Halikarnassus) are not implemented; their VP and cost
+- **Unsupported Wonder abilities:** Babylon B stage 2 and the Halikarnassus
+  abilities need messages the RFC cannot express and are not implemented; their VP and cost
   still count. Olympia A's free build is handled as a special case.
+- **AGE_END shields are cumulative** totals through the reported Age.
 - **Starting coins** are 3 (the real game's value; the RFC does not say).
 - **AGE_END timeout:** the RFC gives none; 8 s is used.
 - **Negative scores:** `military` and `total` can be negative (defeat tokens), so
   SCORE_REPORT uses plain JSON integers rather than the RFC's "unsigned" rule.
-- **After a SCORE_MISMATCH, GAME_END is never sent**, even if the flagged peer
-  later disconnects (the RFC's "disclose supporting detail" step is not implemented).
+- **SCORE_REPORT has an optional `support` field** used when replying to a
+  SCORE_MISMATCH; implementations following RFC 8.3 may ignore it.
+- **A disputed player blocks GAME_END** until its score is corrected or the
+  player is disconnected after the 10 s SCORE_REPORT barrier.
+
+Instructor confirmation requested in `MEMBER3_RULES.md`: the RFC readings for
+zero-cost builds, the optional SCORE_REPORT `support` field, Babylon B stage 2,
+and Halikarnassus abilities.
 
 ### Error handling, disconnection and chat (Member 4)
 - **DISCONNECT has an extra `peer` field** (`{reason, peer}`). The RFC payload

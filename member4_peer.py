@@ -263,7 +263,18 @@ class Member4Peer(Member3Peer):
         super().handle_message(message, source_address)
         delivered = channel is not None and channel["expected_seq"] == before + 1
         if delivered and msg_type == ERROR and self.liveness is not None:
-            self.liveness.on_error_received(self.seat_of_peer(peer_id), message["payload"])
+            payload = message["payload"]
+            self.liveness.on_error_received(self.seat_of_peer(peer_id), payload)
+            # RFC 11.2 / Member 3 repair hook.  Never let a malformed ERROR
+            # escape this receive path: Liveness already logs/reports it.
+            if (isinstance(payload, dict) and payload.get("code") == "SCORE_MISMATCH"
+                    and payload.get("offending_peer") == getattr(self.rules, "seat", None)):
+                hook = getattr(self.rules, "on_score_mismatch_error", None)
+                if hook is not None:
+                    try:
+                        hook(payload["offending_peer"], payload.get("detail", ""))
+                    except Exception as exc:
+                        say("[ERROR RECEIVED] SCORE_MISMATCH repair was ignored: {}".format(exc))
 
     def _on_unreliable(self, peer_id, msg_type, payload):
         self.log("[RECEIVED] from {} type=0x{:02x} {} (unreliable: no ACK) payload={}".format(

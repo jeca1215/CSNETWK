@@ -21,7 +21,7 @@ from draft_interfaces import GameRulesInterface, ResolveResult
 from draft_protocol import (BUILD, DISCARD, ERROR, MALFORMED_MESSAGE, OUT_OF_PHASE,
                             WONDER_STAGE, ProtocolError, left_neighbor, right_neighbor,
                             slot_index)
-from rules_protocol import (AGE_END, GAME_END, RESOURCE_BUY, RESOURCE_OFFER, RESOURCE_QUERY,
+from rules_protocol import (AGE_END, AGE_MISMATCH, GAME_END, MIN_PLAYERS, SCORE_MISMATCH, RESOURCE_BUY, RESOURCE_OFFER, RESOURCE_QUERY,
                             RULES_MESSAGE_NAMES, RULES_MESSAGE_TYPES, SCORE_FIELDS, SCORE_REPORT,
                             T_AGE_END_TIMEOUT, T_RESOURCE_TIMEOUT, T_SCORE_TIMEOUT,
                             make_age_end, make_game_end, make_resource_buy, make_resource_offer,
@@ -29,9 +29,6 @@ from rules_protocol import (AGE_END, GAME_END, RESOURCE_BUY, RESOURCE_OFFER, RES
                             parse_game_end, parse_resource_buy, parse_resource_offer,
                             parse_resource_query, parse_score_report)
 from scoring import count_for, resolve_military, score_seat, winner_seat
-
-AGE_MISMATCH = "AGE_MISMATCH"
-SCORE_MISMATCH = "SCORE_MISMATCH"
 
 
 class Member3Rules(GameRulesInterface):
@@ -77,6 +74,10 @@ class Member3Rules(GameRulesInterface):
         self.final = None                      # seat -> scores, filled in at game end
         self.score_rx = {}
         self.score_flagged = set()
+        self.final_live = ()                   # the seats our final scores were computed for
+        self._last_resend = -1e9
+        self.disputes = {}                     # seat -> time we found its SCORE_REPORT wrong
+        self.game_end_flagged = set()
         self.score_started = None
         self.game_end_rx = {}
         self.game_end_sent = False
@@ -454,7 +455,12 @@ class Member3Rules(GameRulesInterface):
             elif msg_type == AGE_END:
                 self._on_age_end(sender_seat, parse_age_end(payload))
             elif msg_type == SCORE_REPORT:
-                self._on_score_report(sender_seat, parse_score_report(payload))
+                try:
+                    report = parse_score_report(payload)
+                except ProtocolError as error:
+                    self._on_unusable_score_report(sender_seat, error)
+                    return
+                self._on_score_report(sender_seat, report)
             elif msg_type == GAME_END:
                 self._on_game_end(sender_seat, parse_game_end(payload))
             else:
@@ -575,54 +581,171 @@ class Member3Rules(GameRulesInterface):
     # ------------------------------------------------------------------
     def begin_game_end(self):
         self._flush(18)
-        live = sorted(self.live())
-        self.final = {}
-        for seat in live:
-            self.final[seat] = score_seat(seat, self.boards, self.tokens, live)
-
+        self._compute_final()
         mine = self.final[self.seat]
-        self.score_rx[self.seat] = make_score_report(mine)
         self.score_started = self.clock()
         parts = []
         for field in SCORE_FIELDS + ("total",):
             parts.append("{}={}".format(field, mine[field]))
         self.log("Final score (me): " + ", ".join(parts))
-        self.ctx.broadcast(SCORE_REPORT, self.score_rx[self.seat])
+        self._send_score_report()
         self._check_scores()
+
+    def _compute_final(self):
+        live = sorted(self.live())
+        self.final_live = tuple(live)
+        self.final = {}
+        for seat in live:
+            self.final[seat] = score_seat(seat, self.boards, self.tokens, live)
+
+    def _support(self):
+        """Supporting detail sent with every SCORE_REPORT (RFC 7.11)."""
+        board = self.boards[self.seat]
+        return {"built": list(board.built), "stages": board.stages_built,
+                "coins": board.coins, "tokens": list(self.tokens[self.seat])}
+
+    def _send_score_report(self):
+        report = make_score_report(self.final[self.seat], self._support())
+        self.score_rx[self.seat] = parse_score_report(report)
+        self.ctx.broadcast(SCORE_REPORT, report)
+
+    def on_score_mismatch_error(self, offending_seat, detail=""):
+        """For Member 4's ERROR handler: when an ERROR SCORE_MISMATCH arrives that names
+        us, call this. We send our SCORE_REPORT again, with the supporting detail, so the
+        others can check it (RFC 7.11)."""
+        if offending_seat != self.seat or self.final is None or self.game_end_sent:
+            return
+        now = self.clock()
+        if now - self._last_resend < 2.0:
+            return
+        self._last_resend = now
+        self.log("We were named in a SCORE_MISMATCH ({}). Sending our SCORE_REPORT again "
+                 "with the supporting detail.".format(detail))
+        self._send_score_report()
 
     def _on_score_report(self, sender, msg):
         self.score_rx[sender] = msg
+        if sender in self.disputes:
+            self.log("Seat {} sent a new SCORE_REPORT; checking it again.".format(sender))
+            del self.disputes[sender]
+            self.score_flagged.discard(sender)
         self._check_scores()
 
+    def _on_unusable_score_report(self, sender, error):
+        """The report cannot be used (for example its total is not the sum of the
+        categories). It is NOT counted as agreement: the seat stays disputed until it
+        sends a good report or is disconnected."""
+        self.score_rx[sender] = None
+        self.report_problem(sender, error.code, "SCORE_REPORT: " + error.detail)
+        self._start_dispute(sender)
+        self._check_scores()
+
+    def _start_dispute(self, seat):
+        self.score_flagged.add(seat)
+        if seat not in self.disputes:
+            self.disputes[seat] = self.clock()
+            self.log("Seat {} is disputed. GAME_END is NOT sent until it sends a matching "
+                     "SCORE_REPORT or is disconnected (RFC 7.11 / 11.3).".format(seat))
+            self.log(self.disclosure(seat))
+
+    def diagnose(self, seat, support):
+        """Compare the supporting detail a seat sent with what the Public Log says."""
+        if support is None:
+            return "it sent no supporting detail"
+        board = self.boards[seat]
+        problems = []
+        only_theirs = list(support["built"])
+        only_ours = []
+        for card in board.built:
+            if card in only_theirs:
+                only_theirs.remove(card)
+            else:
+                only_ours.append(card)
+        if only_theirs or only_ours:
+            problems.append("built cards differ (only in their list: {}, only in the Public "
+                            "Log: {})".format(only_theirs, only_ours))
+        if support["stages"] != board.stages_built:
+            problems.append("stages {} vs {}".format(support["stages"], board.stages_built))
+        if support["coins"] != board.coins:
+            problems.append("coins {} vs {}".format(support["coins"], board.coins))
+        if sorted(support["tokens"]) != sorted(self.tokens.get(seat, [])):
+            problems.append("military tokens {} vs {}".format(support["tokens"],
+                                                              self.tokens.get(seat)))
+        if not problems:
+            return "its supporting detail matches the Public Log, so the scoring itself differs"
+        return "; ".join(problems)
+
+    def disclosure(self, seat):
+        """What the accused seat's supporting detail shows, next to our Public Log."""
+        board = self.boards[seat]
+        text = "Disclosure for seat {} ({} {}): Public Log has built {}; stages {}/{}; " \
+               "coins {}; tokens {}".format(seat, board.wonder, board.side, board.built,
+                                            board.stages_built, len(board.stages), board.coins,
+                                            self.tokens.get(seat))
+        report = self.score_rx.get(seat)
+        if report is not None:
+            text += ". Comparing with what it sent: " + self.diagnose(seat, report["support"])
+        mine = self.final.get(seat) if self.final else None
+        if mine is not None:
+            parts = []
+            for field in SCORE_FIELDS + ("total",):
+                parts.append("{}={}".format(field, mine[field]))
+            text += ". Public Log score: " + ", ".join(parts)
+        return text
+
+    def _score_again_if_players_changed(self):
+        """RFC 11.3: a disconnected seat is left out of scoring comparisons. If the live
+        players changed after we scored (Member 4 dropped someone), score again for the
+        players who are left and send a fresh SCORE_REPORT. Reports we already hold were
+        made for the old ring, so they are checked again against the new scores."""
+        live = tuple(sorted(self.live()))
+        if live == self.final_live:
+            return
+        self.log("Live players changed {} -> {}: scoring again without the dropped seat(s)."
+                 .format(list(self.final_live), list(live)))
+        self._compute_final()
+        self.score_flagged.clear()
+        self.disputes.clear()
+        if self.seat in self.final:
+            self._send_score_report()
+
     def _check_scores(self):
-        if self.final is None:
+        if self.final is None or self.game_end_sent:
             return      # reports that arrive early wait until we have our own numbers
+        self._score_again_if_players_changed()
 
         # 1. Compare every report with what we computed for that seat
-        for seat in self.score_rx:
-            if seat in self.score_flagged or seat not in self.final:
-                continue
+        for seat in sorted(self.score_rx):
             report = self.score_rx[seat]
+            if report is None or seat in self.score_flagged or seat not in self.final:
+                continue
             mine = self.final[seat]
             differences = {}
             for field in SCORE_FIELDS + ("total",):
                 if report[field] != mine[field]:
                     differences[field] = (report[field], mine[field])
             if differences:
-                self.score_flagged.add(seat)
                 self.report_problem(seat, SCORE_MISMATCH,
                                     "SCORE_REPORT differs from the Public Log (reported, computed): "
-                                    + str(differences))
+                                    "{}. {}".format(differences, self.diagnose(seat, report["support"])))
+                self._start_dispute(seat)
 
-        # 2. Send GAME_END once, only when everyone's report agrees
-        if self.game_end_sent or len(self.score_flagged) > 0 or self.seat not in self.score_rx:
+        # 2. GAME_END only when enough players remain and EVERY live player has sent a
+        #    good, matching SCORE_REPORT (RFC 7.11). A disputed or malformed report never
+        #    counts. The only ways out are a matching correction or a disconnection.
+        live = self.live()
+        if self.seat not in self.score_rx:
             return
-        for seat in self.live():
-            if seat not in self.score_rx:
+        if len(live) < MIN_PLAYERS:
+            self.warn_once("too-few", "Fewer than {} players remain, so the session cannot "
+                           "close (RFC 11.1).".format(MIN_PLAYERS))
+            return
+        for seat in live:
+            if self.score_rx.get(seat) is None or seat in self.disputes:
                 return
 
         live_scores = {}
-        for seat in self.live():
+        for seat in live:
             live_scores[seat] = self.final[seat]
         self.winner = winner_seat(live_scores)
         rows = []
@@ -633,11 +756,19 @@ class Member3Rules(GameRulesInterface):
         self.ctx.broadcast(GAME_END, make_game_end(self.winner, rows))
         self.log("GAME_END: winner is seat {}. Scores: {}".format(
             self.winner, [(r["seat"], r["total"], r["coins"]) for r in rows]))
+        for sender in list(self.game_end_rx):
+            self._verify_game_end(sender)
 
     def _on_game_end(self, sender, msg):
         self.game_end_rx[sender] = msg
-        if self.final is None:
+        self._verify_game_end(sender)
+
+    def _verify_game_end(self, sender):
+        """A received GAME_END must match our own result: same winner, same seats, and
+        the same total AND coins for every seat."""
+        if self.final is None or sender in self.game_end_flagged:
             return
+        msg = self.game_end_rx[sender]
         mine = {}
         for seat in self.live():
             if seat in self.final:
@@ -645,12 +776,26 @@ class Member3Rules(GameRulesInterface):
         rows = {}
         for row in msg["final_scores"]:
             rows[row["seat"]] = row
-        problem = msg["winner_seat"] != winner_seat(mine)
-        for seat in mine:
-            if seat not in rows or rows[seat]["total"] != mine[seat]["total"]:
-                problem = True
-        if problem:
-            self.report_problem(sender, SCORE_MISMATCH, "GAME_END does not match our result")
+        problems = []
+        if len(rows) != len(msg["final_scores"]):
+            problems.append("a seat is listed twice")
+        if set(rows) != set(mine):
+            problems.append("seats {} instead of {}".format(sorted(rows), sorted(mine)))
+        for seat in sorted(mine):
+            if seat not in rows:
+                continue
+            if rows[seat]["total"] != mine[seat]["total"]:
+                problems.append("seat {} total {} vs {}".format(seat, rows[seat]["total"],
+                                                                 mine[seat]["total"]))
+            if rows[seat]["coins"] != mine[seat]["coins"]:
+                problems.append("seat {} coins {} vs {}".format(seat, rows[seat]["coins"],
+                                                                 mine[seat]["coins"]))
+        if mine and msg["winner_seat"] != winner_seat(mine):
+            problems.append("winner {} vs {}".format(msg["winner_seat"], winner_seat(mine)))
+        if problems:
+            self.game_end_flagged.add(sender)
+            self.report_problem(sender, SCORE_MISMATCH,
+                                "GAME_END does not match our result: " + "; ".join(problems))
 
     # ------------------------------------------------------------------
     # timers
@@ -667,7 +812,19 @@ class Member3Rules(GameRulesInterface):
                 self.notify_timeout("AGE_END", missing)
 
         if self.score_started is not None and not self.game_end_sent:
-            missing = self.live() - set(self.score_rx)
+            live = self.live()
+            missing = live - set(self.score_rx)
             if len(missing) > 0 and now - self.score_started >= T_SCORE_TIMEOUT:
                 self.notify_timeout("SCORE_REPORT", missing)
+            unresolved = set()
+            for seat in self.disputes:
+                if seat in live and now - self.disputes[seat] >= T_SCORE_TIMEOUT:
+                    unresolved.add(seat)
+            if len(unresolved) > 0:
+                self.warn_once(("unresolved", tuple(sorted(unresolved))),
+                               "SCORE DISPUTE UNRESOLVED for seat(s) {}: no matching report "
+                               "after {}s. Handing it to the liveness procedure (Member 4); "
+                               "GAME_END stays blocked until they correct it or are "
+                               "disconnected.".format(sorted(unresolved), T_SCORE_TIMEOUT))
+                self.notify_timeout("SCORE_REPORT", unresolved)
             self._check_scores()    # a seat dropped by Member 4 may unblock GAME_END

@@ -230,5 +230,275 @@ class MessageTests(unittest.TestCase):
             parse_score_report(p)
 
 
+class SupportDetailTests(unittest.TestCase):
+    SCORES = {"military": 0, "treasury": 1, "wonder": 0, "civilian": 2,
+              "scientific": 0, "commercial": 0, "guilds": 0}
+    SUPPORT = {"built": ["Altar", "Loom"], "stages": 1, "coins": 4, "tokens": [3, -1]}
+
+    def test_support_round_trips(self):
+        payload = make_score_report(self.SCORES, self.SUPPORT)
+        self.assertEqual(parse_score_report(payload)["support"], self.SUPPORT)
+
+    def test_report_without_support_is_still_valid(self):
+        payload = make_score_report(self.SCORES)
+        self.assertNotIn("support", payload)
+        self.assertIsNone(parse_score_report(payload)["support"])
+
+    def test_bad_support_is_ignored_not_fatal(self):
+        for bad in ("text", {"built": "Altar"}, {"built": [1], "stages": 0, "coins": 0, "tokens": []},
+                    {"built": [], "stages": True, "coins": 0, "tokens": []},
+                    {"built": [], "stages": 0, "coins": 0, "tokens": ["x"]}):
+            payload = make_score_report(self.SCORES)
+            payload["support"] = bad
+            parsed = parse_score_report(payload)                 # must not raise
+            self.assertIsNone(parsed["support"])
+            self.assertEqual(parsed["total"], 3)
+
+    def test_worst_case_report_fits_in_one_packet(self):
+        from packet import create_packet, create_session_id
+        names = sorted((c.card_id for c in CAT.all_cards()), key=len, reverse=True)
+        support = {"built": (names * 3)[:21], "stages": 4, "coins": 199,
+                   "tokens": [5, 5, 5, 3, 3, 1, -1, -1, -1, -1]}
+        scores = dict(self.SCORES, military=-12, treasury=99, civilian=99)
+        packet = create_packet(0x12, make_score_report(scores, support),
+                               create_session_id("room"), 1, sequence_number=99)
+        self.assertLess(len(packet), 1200)
+
+
+class ProdBoard(Board):
+    """A board with extra production added, so we can give it exactly a stage's cost."""
+
+    def __init__(self, *args, extra=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.extra = list(extra)
+
+    def slots(self, sellable_only=False):
+        # only the start resource plus what the test adds, so a stage's cost is the
+        # ONLY thing being tested (earlier stages' production is left out on purpose)
+        return [(self.start_resource,)] + self.extra
+
+
+class WonderTests(unittest.TestCase):
+    def all_stages(self):
+        for name in DB["wonders"]:
+            for side in "AB":
+                for stage in CAT.stages(name, side):
+                    yield name, side, stage
+
+    def test_there_are_seven_boards_and_fourteen_sides(self):
+        self.assertEqual(len(DB["wonders"]), 7)
+        self.assertEqual(sum(1 for _ in self.all_stages()),
+                         sum(len(CAT.stages(n, s)) for n in DB["wonders"] for s in "AB"))
+        counts = {(n, s): len(CAT.stages(n, s)) for n in DB["wonders"] for s in "AB"}
+        self.assertEqual(counts[("Gizah", "B")], 4)
+        self.assertEqual(counts[("Rhodos", "B")], 2)
+        self.assertTrue(all(c in (2, 3, 4) for c in counts.values()))
+
+    def test_parsed_values_match_the_databases_own_simple_effects(self):
+        """Independent cross-check: the JSON's simple_effects vs our text parser."""
+        for name in DB["wonders"]:
+            for side in "AB":
+                for stage, raw in zip(CAT.stages(name, side), DB["wonders"][name][side]["stages"]):
+                    simple = raw["simple_effects"]
+                    label = (name, side, stage.index)
+                    self.assertEqual(stage.effect.vp, simple.get("fixed_vp", 0), label)
+                    self.assertEqual(stage.effect.shields, simple.get("shields", 0), label)
+                    self.assertEqual(stage.effect.coins, simple.get("immediate_coins", 0), label)
+                    self.assertEqual(stage.effect.science == "WILD",
+                                     bool(simple.get("science_wildcard")), label)
+                    self.assertEqual(dict(stage.cost_res), raw["cost"]["resources"], label)
+                    self.assertEqual(stage.cost_coins, raw["cost"]["coins"], label)
+
+    def test_stage_needs_its_exact_cost_from_own_production(self):
+        for name, side, stage in self.all_stages():
+            label = (name, side, stage.index)
+            board = ProdBoard(0, name, side, CAT)
+            board.stages_built = stage.index - 1
+            self.assertEqual(board.next_stage().index, stage.index, label)
+            self.assertFalse(stage_affordable(board.next_stage(), board), label)   # nothing extra
+            needed = Counter(dict(stage.cost_res))
+            needed[board.start_resource] -= 1              # the start resource gives one unit
+            extra = [(r,) for r, q in needed.items() for _ in range(max(q, 0))]
+            exact = ProdBoard(0, name, side, CAT, extra=extra)
+            exact.stages_built = stage.index - 1
+            self.assertTrue(stage_affordable(exact.next_stage(), exact), label)
+            if extra:                                      # one unit short
+                short = ProdBoard(0, name, side, CAT, extra=extra[:-1])
+                short.stages_built = stage.index - 1
+                self.assertFalse(stage_affordable(short.next_stage(), short), label)
+
+    def test_stage_with_a_coin_cost_needs_the_coins(self):
+        from cards import StageInfo, Effect
+        board = ProdBoard(0, "Gizah", "A", CAT, extra=[("STONE",)])
+        stage = StageInfo(1, 2, (("STONE", 2),), Effect())
+        board.coins = 1
+        self.assertFalse(stage_affordable(stage, board))
+        board.coins = 2
+        self.assertTrue(stage_affordable(stage, board))
+
+    def test_no_stage_after_the_last_one(self):
+        board = Board(0, "Rhodos", "B", CAT)
+        board.stages_built = 2
+        self.assertIsNone(board.next_stage())
+        self.assertFalse(stage_affordable(board.next_stage(), board))
+
+    def test_every_wonder_stage_vp_is_scored_in_the_wonder_category(self):
+        for name in DB["wonders"]:
+            for side in "AB":
+                b = Board(0, name, side, CAT)
+                total = 0
+                for stage in CAT.stages(name, side):
+                    b.add_stage()
+                    total += stage.effect.vp
+                    boards = {0: b, 1: Board(1, "Gizah", "A", CAT), 2: Board(2, "Babylon", "A", CAT)}
+                    self.assertEqual(score_seat(0, boards, {}, [0, 1, 2])["wonder"], total)
+
+    def test_special_abilities(self):
+        b = Board(0, "Rhodos", "A", CAT)
+        b.add_stage(); b.add_stage()
+        self.assertEqual(b.shields(), 2)                              # Rhodos A stage 2
+        b = Board(0, "Rhodos", "B", CAT)
+        b.add_stage(); b.add_stage()
+        self.assertEqual(b.shields(), 2)                              # 1 + 1
+        b = Board(0, "Alexandria", "A", CAT)
+        b.add_stage(); b.add_stage()
+        self.assertIn(("WOOD", "STONE", "ORE", "CLAY"), b.slots())    # choose a raw material
+        self.assertNotIn(("WOOD", "STONE", "ORE", "CLAY"), b.slots(sellable_only=True))
+        b = Board(0, "Olympia", "B", CAT)
+        b.add_stage()
+        self.assertEqual([b.price(r, d) for r in ("WOOD", "ORE", "STONE", "CLAY") for d in "LR"], [1] * 8)
+        self.assertEqual(b.price("GLASS", "L"), 2)
+        b = Board(0, "Olympia", "A", CAT)
+        self.assertFalse(b.has_free_build())
+        b.add_stage(); b.add_stage()
+        self.assertTrue(b.has_free_build())
+        b = Board(0, "Babylon", "A", CAT)
+        b.add_stage(); b.add_stage()
+        boards = {0: b, 1: Board(1, "Gizah", "A", CAT), 2: Board(2, "Babylon", "A", CAT)}
+        self.assertEqual(score_seat(0, boards, {}, [0, 1, 2])["scientific"], 1)   # wildcard
+
+    def test_unimplemented_abilities_are_flagged_not_hidden(self):
+        flagged = {(n, s, st.index, a) for n, s, st in self.all_stages() for a in st.effect.unsupported}
+        self.assertIn(("Babylon", "B", 2, "LAST_CARD_FREE"), flagged)
+        self.assertIn(("Halikarnassus", "A", 2, "DISCARD_PILE_BUILD"), flagged)
+        self.assertEqual(len([f for f in flagged if f[0] == "Halikarnassus"]), 4)
+        self.assertEqual(len(flagged), 5)
+
+
+def two_ore_card():
+    from cards import CardInfo, Effect
+    return CardInfo("Two Ore Test", 1, "RED", 0, (("ORE", 2),), (), (), Effect())
+
+
+class TradingPlanTests(unittest.TestCase):
+    def test_two_ore_split_between_both_neighbours(self):
+        b = boards3(me="Gizah", left="Rhodos", right="Rhodos")      # both neighbours make Ore
+        self.assertIsNone(plan_build(two_ore_card(), b[0], b[2], b[1]))   # 4 coins needed, has 3
+        b[0].coins = 10
+        plan = plan_build(two_ore_card(), b[0], b[2], b[1])
+        self.assertEqual(plan.trade_coins, 4)
+        self.assertEqual(sum(p["qty"] for p in plan.purchases), 2)
+
+    def test_discounted_side_is_preferred(self):
+        b = boards3(me="Gizah", left="Rhodos", right="Rhodos")
+        b[0].add_card("East Trading Post")                           # ore from RIGHT costs 1
+        barracks = CAT.card("Barracks")
+        plan = plan_build(barracks, b[0], b[2], b[1])
+        self.assertEqual((plan.trade_coins, plan.purchases[0]["side"]), (1, "R"))
+
+    def test_not_enough_supply_means_not_buildable(self):
+        b = boards3(me="Gizah", left="Alexandria", right="Rhodos")
+        self.assertIsNone(plan_build(two_ore_card(), b[0], b[2], b[1]))    # only 1 ore around
+
+    def test_seller_income_equals_trade_payment(self):
+        b = boards3()
+        cost = {"coins": 2, "resources_bought": [{"from_seat": 1, "resource": "ORE", "qty": 1}]}
+        res = check_build(CAT.card("Barracks"), cost, b[0], b[2], b[1], 2, 1, False)
+        self.assertEqual(sum(res.income.values()), cost["coins"] - CAT.card("Barracks").cost_coins)
+
+    def test_coins_limit_the_plan(self):
+        b = boards3()
+        b[0].coins = 1
+        self.assertIsNone(plan_build(CAT.card("Barracks"), b[0], b[2], b[1]))   # costs 2
+        b[0].coins = 2
+        self.assertEqual(plan_build(CAT.card("Barracks"), b[0], b[2], b[1]).total_coins, 2)
+
+
+class ScoringCategoryTests(unittest.TestCase):
+    def board_with(self, *cards, seat=0):
+        b = boards3()
+        for c in cards:
+            b[seat].add_card(c)
+        return b
+
+    def test_treasury_rounds_down(self):
+        for coins, points in ((0, 0), (2, 0), (3, 1), (8, 2), (9, 3), (29, 9)):
+            b = boards3()
+            b[0].coins = coins
+            self.assertEqual(score_seat(0, b, {}, [0, 1, 2])["treasury"], points)
+
+    def test_civilian_is_the_sum_of_blue_cards(self):
+        blue = [c for c in CAT.all_cards() if c.color == "BLUE"]
+        b = self.board_with(*[c.card_id for c in blue])
+        self.assertEqual(score_seat(0, b, {}, [0, 1, 2])["civilian"], sum(c.effect.vp for c in blue))
+        self.assertGreater(len(blue), 5)
+
+    def test_science_symbols_from_green_cards(self):
+        greens = {}
+        for c in CAT.all_cards():
+            if c.color == "GREEN":
+                greens.setdefault(c.effect.science, []).append(c.card_id)
+        b = self.board_with(greens["TABLET"][0], greens["COMPASS"][0], greens["GEAR"][0])
+        self.assertEqual(score_seat(0, b, {}, [0, 1, 2])["scientific"], 10)
+
+    def test_commercial_cards(self):
+        b = self.board_with("Arena", "Chamber of Commerce", "Lighthouse", "Tavern", "Loom", "Press")
+        b[0].add_stage()
+        # Arena: 1 VP per stage; Chamber of Commerce: 2 VP per Grey; Lighthouse: 1 VP per Yellow
+        yellow = b[0].count_color("YELLOW")
+        expected = 1 * 1 + 2 * b[0].count_color("GREY") + 1 * yellow
+        self.assertEqual(score_seat(0, b, {}, [0, 1, 2])["commercial"], expected)
+
+    def test_each_guild_by_hand(self):
+        def pts(guild, build_own=(), build_left=(), build_right=(), tokens=None):
+            b = boards3()                       # seat 2 is left of seat 0, seat 1 is right
+            b[0].add_card(guild)
+            for c in build_own:
+                b[0].add_card(c)
+            for c in build_left:
+                b[2].add_card(c)
+            for c in build_right:
+                b[1].add_card(c)
+            return score_seat(0, b, tokens or {}, [0, 1, 2])["guilds"]
+
+        self.assertEqual(pts("Craftsmens Guild", build_left=["Loom"], build_right=["Press", "Glassworks"]), 6)
+        self.assertEqual(pts("Magistrates Guild", build_left=["Altar"], build_right=["Theater"]), 2)
+        self.assertEqual(pts("Philosophers Guild", build_left=["Apothecary"], build_right=["Workshop", "Scriptorium"]), 3)
+        self.assertEqual(pts("Spies Guild", build_left=["Barracks"], build_right=["Guard Tower"]), 2)
+        self.assertEqual(pts("Traders Guild", build_left=["Marketplace"], build_right=["Tavern"]), 2)
+        self.assertEqual(pts("Workers Guild", build_left=["Clay Pool"], build_right=["Stone Pit", "Ore Vein"]), 3)
+        self.assertEqual(pts("Shipowners Guild", build_own=["Clay Pool", "Loom", "Press"]), 3 + 1)
+        self.assertEqual(pts("Strategists Guild", tokens={1: [-1, -1], 2: [-1, 5]}), 3)
+        self.assertEqual(pts("Scientists Guild"), 0)
+        b = boards3()
+        b[0].add_card("Builders Guild")
+        b[0].add_stage(); b[1].add_stage(); b[2].add_stage(); b[2].add_stage()
+        self.assertEqual(score_seat(0, b, {}, [0, 1, 2])["guilds"], 4)
+
+    def test_total_is_the_sum_of_the_seven_categories(self):
+        b = self.board_with("Altar", "Apothecary", "Haven", "Workers Guild", "Clay Pool")
+        s = score_seat(0, b, {0: [3, -1]}, [0, 1, 2])
+        self.assertEqual(s["total"], sum(s[f] for f in
+                         ("military", "treasury", "wonder", "civilian", "scientific",
+                          "commercial", "guilds")))
+
+    def test_tie_break_edge_cases(self):
+        self.assertEqual(winner_seat({0: {"total": 10, "coins": 4}, 1: {"total": 10, "coins": 4}}), 0)
+        self.assertEqual(winner_seat({0: {"total": 10, "coins": 4}, 1: {"total": 10, "coins": 5},
+                                      2: {"total": 10, "coins": 5}}), 1)
+        self.assertEqual(winner_seat({0: {"total": 9, "coins": 99}, 1: {"total": 10, "coins": 0}}), 1)
+        self.assertEqual(winner_seat({3: {"total": 7, "coins": 1}}), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

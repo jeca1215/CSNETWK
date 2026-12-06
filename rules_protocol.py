@@ -9,6 +9,12 @@ Validators raise ProtocolError with an RFC 8.2 error code.
 from draft_protocol import (AGES, MALFORMED_MESSAGE, RESOURCES, ProtocolError,
                             _is_int, _require)
 
+MIN_PLAYERS = 3     # RFC 1.3: a session needs at least 3 live players
+
+# RFC 8.2 error codes used by Member 3's messages
+AGE_MISMATCH = "AGE_MISMATCH"
+SCORE_MISMATCH = "SCORE_MISMATCH"
+
 RESOURCE_QUERY = 0x0E
 RESOURCE_OFFER = 0x0F
 RESOURCE_BUY = 0x10
@@ -103,11 +109,36 @@ def parse_age_end(payload):
 
 # 0x12 SCORE_REPORT
 
-def make_score_report(scores):
+def make_score_report(scores, support=None):
+    """`support` is the optional supporting detail RFC 7.11 asks for in a dispute:
+    the sender's built cards, stages, coins and military tokens. It is an extra field,
+    which RFC 8.3 says receivers that do not know it must ignore, so it is safe to send."""
     payload = {f: scores[f] for f in SCORE_FIELDS}
     payload["total"] = sum(payload[f] for f in SCORE_FIELDS)
+    if support is not None:
+        payload["support"] = support
     parse_score_report(payload)
     return payload
+
+
+def parse_support(value):
+    """Returns the supporting detail, or None if it is missing or not usable. A bad
+    optional field never makes the report itself invalid."""
+    if not isinstance(value, dict):
+        return None
+    built, stages = value.get("built"), value.get("stages")
+    coins, tokens = value.get("coins"), value.get("tokens")
+    if not isinstance(built, list) or not isinstance(tokens, list):
+        return None
+    for card in built:
+        if not isinstance(card, str):
+            return None
+    for token in tokens:
+        if not _is_int(token):
+            return None
+    if not _is_int(stages) or not _is_int(coins):
+        return None
+    return {"built": list(built), "stages": stages, "coins": coins, "tokens": list(tokens)}
 
 
 def parse_score_report(payload):
@@ -118,7 +149,9 @@ def parse_score_report(payload):
         out[f] = _int_field(payload, f, None if f == "military" else 0)
     out["total"] = _int_field(payload, "total")
     if out["total"] != sum(out[f] for f in SCORE_FIELDS):
-        raise ProtocolError(MALFORMED_MESSAGE, "total does not equal the sum of the 7 categories")
+        # RFC 7.11: a wrong sum is treated like any other cross-check disagreement
+        raise ProtocolError(SCORE_MISMATCH, "total does not equal the sum of the 7 categories")
+    out["support"] = parse_support(payload.get("support"))
     return out
 
 
