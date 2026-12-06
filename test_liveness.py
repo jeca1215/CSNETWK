@@ -124,6 +124,11 @@ class StrikeTests(unittest.TestCase):
         live.on_barrier_timeout(3, 6, "SCORE_REPORT", frozenset({1}))
         self.assertNotIn(1, live.live_seats())
 
+    def test_age_end_single_miss(self):
+        live, net, _ = make()
+        live.on_barrier_timeout(2, 6, "AGE_END", frozenset({2}))
+        self.assertNotIn(2, live.live_seats())
+
 
 class IncidentTests(unittest.TestCase):
     """Private exchanges: only dropped once EVERY other live peer agrees (RFC 7.9)."""
@@ -203,6 +208,7 @@ class DisconnectTests(unittest.TestCase):
         live.on_disconnect_received(1, make_disconnect(USER_QUIT, 1))
         self.assertTrue(live.aborted)
         self.assertTrue(net.aborted)
+        self.assertEqual(live.live_seats(), frozenset({0, 1, 2}))
         self.assertEqual(net.disconnects[-1], {"reason": QUORUM_LOST, "peer": 0})
 
     def test_everyone_dropping_me_aborts(self):

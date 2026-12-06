@@ -74,8 +74,10 @@ MIN_PLAYERS = 3
 STRIKES_TO_DROP = 2          # "misses two consecutive T_TURN_TIMEOUT barriers"
 
 # Barrier names, exactly as Member 2's engine and Member 3's rules pass them.
-BROADCAST_BARRIERS = ("CARD_COMMIT", "CARD_REVEAL", "HAND_PASS/ACTION_ANNOUNCE", "AGE_END")
-ONE_SHOT_BARRIERS = ("SCORE_REPORT",)
+BROADCAST_BARRIERS = ("CARD_COMMIT", "CARD_REVEAL", "HAND_PASS/ACTION_ANNOUNCE")
+# These barriers happen only once at their logical point.  Every survivor sees
+# the same broadcast absence, so a single timeout is sufficient (RFC 11.3).
+ONE_SHOT_BARRIERS = ("AGE_END", "SCORE_REPORT")
 
 
 # ---------------------------------------------------------------------------
@@ -414,6 +416,13 @@ class Liveness(LivenessInterface):
     def mark_disconnected(self, seat, reason, why, announce=True):
         if seat == self.me or seat not in self.live or self.aborted:
             return
+        # RFC quorum floor: never publish a live set smaller than three.  If
+        # removing this seat would cross the floor, abort while preserving the
+        # last valid membership instead of letting peers score with two seats.
+        if len(self.live - {seat}) < MIN_PLAYERS:
+            self._abort("disconnecting {} would leave fewer than {} live seats".format(
+                self._who(seat), MIN_PLAYERS))
+            return
         self.live.discard(seat)
         self.disconnected[seat] = (reason, why)
         self.strikes.pop(seat, None)
@@ -425,9 +434,6 @@ class Liveness(LivenessInterface):
         self.log("!" * 64)
         if announce:
             self.net.broadcast_disconnect(make_disconnect(reason, seat))
-        if len(self.live) < MIN_PLAYERS:
-            self._abort("only {} live seat(s) left (minimum {})".format(len(self.live), MIN_PLAYERS))
-            return
         self.net.on_seat_dropped(seat)
         # Somebody leaving can complete other incidents (fewer votes needed).
         for incident_id in list(self.incidents):

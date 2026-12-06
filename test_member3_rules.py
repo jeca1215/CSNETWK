@@ -11,7 +11,7 @@ from draft_protocol import (ACTION_ANNOUNCE, BUILD, DISCARD, DRAFT_MESSAGE_TYPES
                             MALFORMED_MESSAGE, WONDER_STAGE)
 from member3_rules import AGE_MISMATCH, SCORE_MISMATCH, Member3Rules
 from rules_protocol import (AGE_END, GAME_END, RESOURCE_BUY, RESOURCE_OFFER, RESOURCE_QUERY,
-                            SCORE_REPORT)
+                            SCORE_REPORT, make_score_report)
 from test_draft_engine import DB, Bus, FixedLiveness
 
 WONDERS = ("Alexandria", "Babylon", "Ephesos", "Gizah", "Halikarnassus", "Olympia", "Rhodos")
@@ -180,6 +180,42 @@ class CheatingTests(unittest.TestCase):
         self.assertTrue(any(p["code"] == SCORE_MISMATCH and p["offending_peer"] == 2 for p in errors))
         for seat in (0, 1):        # honest peers refuse to close the session
             self.assertFalse(bus.engines[seat].rules.game_over)
+
+    def test_disputed_score_times_out_as_score_report_barrier(self):
+        ctx, _ = stub_ctx()
+        now = [0.0]
+        calls = []
+        ctx.liveness = SimpleNamespace(
+            on_barrier_timeout=lambda age, turn, barrier, missing:
+                calls.append((age, turn, barrier, missing)))
+        rules = Member3Rules(clock=lambda: now[0])
+        rules.attach(ctx)
+        rules.score_started = 0.0
+        rules.score_rx = {0: {}, 1: {}, 2: {}}
+        rules.score_flagged.add(2)
+        now[0] = 10.1
+        rules.tick()
+        self.assertEqual(calls, [(3, 6, "SCORE_REPORT", frozenset({2}))])
+
+    def test_disconnected_disputed_seat_no_longer_blocks_game_end(self):
+        live = {0, 1, 2}
+        ctx, sent = stub_ctx()
+        ctx.live_seats = lambda: frozenset(live)
+        rules = Member3Rules()
+        rules.attach(ctx)
+        scores = {seat: {"military": 0, "treasury": 1, "wonder": 0,
+                         "civilian": seat, "scientific": 0, "commercial": 0,
+                         "guilds": 0, "total": seat + 1, "coins": 3}
+                  for seat in live}
+        rules.final = scores
+        rules.score_rx = {seat: make_score_report(scores[seat]) for seat in live}
+        rules.score_flagged.add(2)
+        rules._check_scores()
+        self.assertFalse(rules.game_end_sent)
+        live.remove(2)
+        rules._check_scores()
+        self.assertTrue(rules.game_end_sent)
+        self.assertEqual(sent[-1][1], GAME_END)
 
 
 def stub_ctx(my_seat=0, wonders=None, clock=None):

@@ -77,6 +77,7 @@ class Member3Rules(GameRulesInterface):
         self.final = None                      # seat -> scores, filled in at game end
         self.score_rx = {}
         self.score_flagged = set()
+        self.score_mismatch_errors = set()
         self.score_started = None
         self.game_end_rx = {}
         self.game_end_sent = False
@@ -594,6 +595,27 @@ class Member3Rules(GameRulesInterface):
         self.score_rx[sender] = msg
         self._check_scores()
 
+    def on_score_mismatch_error(self, offending_peer, detail):
+        """React when another peer says our SCORE_REPORT is inconsistent.
+
+        Re-send the locally computed report with the optional supporting detail
+        extension.  Receivers that only implement the RFC ignore the extra
+        field; peers in this implementation can still validate the score from
+        their Public Log.  Most importantly, ERROR handling remains data-plane
+        work and never tears down the finished seed ceremony.
+        """
+        key = (offending_peer, str(detail))
+        if (offending_peer != self.seat or self.final is None
+                or key in self.score_mismatch_errors):
+            return
+        self.score_mismatch_errors.add(key)
+        report = make_score_report(self.final[self.seat])
+        report["support"] = str(detail)
+        self.score_rx[self.seat] = report
+        self.log("SCORE_MISMATCH about our seat; re-sending SCORE_REPORT with support: {}"
+                 .format(detail))
+        self.ctx.broadcast(SCORE_REPORT, report)
+
     def _check_scores(self):
         if self.final is None:
             return      # reports that arrive early wait until we have our own numbers
@@ -615,7 +637,8 @@ class Member3Rules(GameRulesInterface):
                                     + str(differences))
 
         # 2. Send GAME_END once, only when everyone's report agrees
-        if self.game_end_sent or len(self.score_flagged) > 0 or self.seat not in self.score_rx:
+        if (self.game_end_sent or (self.score_flagged & self.live())
+                or self.seat not in self.score_rx):
             return
         for seat in self.live():
             if seat not in self.score_rx:
@@ -667,7 +690,10 @@ class Member3Rules(GameRulesInterface):
                 self.notify_timeout("AGE_END", missing)
 
         if self.score_started is not None and not self.game_end_sent:
-            missing = self.live() - set(self.score_rx)
+            # A report that remains disputed is no more usable than a missing
+            # report.  After the same 10 s SCORE_REPORT barrier it is handed to
+            # Member 4, which disconnects that seat and lets >=3 survivors score.
+            missing = (self.live() - set(self.score_rx)) | (self.live() & self.score_flagged)
             if len(missing) > 0 and now - self.score_started >= T_SCORE_TIMEOUT:
                 self.notify_timeout("SCORE_REPORT", missing)
             self._check_scores()    # a seat dropped by Member 4 may unblock GAME_END
