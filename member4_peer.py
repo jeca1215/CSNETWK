@@ -181,7 +181,26 @@ class Member4Peer(Member3Peer):
         return frozenset(), frozenset()
 
     def on_seat_dropped(self, seat):
-        self.pending_resends.append((time.monotonic() + HAND_PASS_RESEND_DELAY, seat))
+    # Stop waiting for messages sent to the disconnected player.
+        peer_id = self.peer_of_seat(seat)
+
+        if peer_id is not None:
+            channel = self.channels.get(peer_id)
+
+            if channel is not None:
+                channel["pending"] = None
+                channel["queue"].clear()
+
+                self.log(
+                    "[CHANNEL CLEANUP] Cleared pending messages for {}".format(
+                        self.label(peer_id)
+                    )
+                )
+
+    # Preserve Member 4's hand-pass recovery mechanism.
+        self.pending_resends.append(
+            (time.monotonic() + HAND_PASS_RESEND_DELAY, seat)
+        )
 
     def on_abort(self):
         self.aborted = True
@@ -213,11 +232,22 @@ class Member4Peer(Member3Peer):
             self.send_next(peer_id)
 
     def send_reliable_to(self, peer_id, message_type, payload):
-        channel = self.channels[peer_id]
-        if channel["failed"]:
-            say("[CHANNEL FAILED] Cannot send {} to {}.".format(
-                MESSAGE_NAMES.get(message_type, hex(message_type)), self.label(peer_id)))
+        channel = self.channels.get(peer_id)
+
+        if (
+            channel is None
+            or channel["failed"]
+            or peer_id in self.disconnected_peers
+            or not self.is_live_peer(peer_id)
+        ):
+            self.log(
+                "[SEND SKIPPED] Cannot send {} to disconnected or unavailable peer {}.".format(
+                    MESSAGE_NAMES.get(message_type, hex(message_type)),
+                    peer_id
+                )
+            )
             return
+
         channel["queue"].append((message_type, dict(payload)))
         self.send_next(peer_id)
 
