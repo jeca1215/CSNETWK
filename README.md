@@ -94,9 +94,13 @@ RESOURCE_QUERYs), `badpacket <seat>` (MALFORMED_MESSAGE), `phase <seat>`
 ### Running the tests
 
 ```
-python -m unittest test_deck test_draft_protocol test_draft_engine test_draft_peer test_member3_rules test_member3_units test_liveness test_chat
+python3 -m unittest -q \
+  test_deck test_draft_protocol test_draft_engine \
+  test_draft_peer test_member3_rules test_member3_units \
+  test_liveness test_chat test_ring_confirm_abort \
+  test_disconnected_channels
 ```
-Expected: `Ran 119 tests ... OK`.
+Expected: `Ran 173 tests ... OK`.
 
 ### Project structure
 
@@ -124,8 +128,8 @@ Expected: `Ran 119 tests ... OK`.
 | Peer disconnection consensus & error handling | | | | Lennard |
 | Message serialisation/deserialisation (all message types) | Erylle | Yessica | Andie | Lennard |
 | Verbose mode (message logging, toggle on/off) | Erylle | | | Lennard |
-| Testing & interoperability | | | | Lennard |
-| README / documentation / AI disclosure | Yessica | | | Lennard |
+| Testing & interoperability | Erylle | | | Lennard |
+| README / documentation / AI disclosure | Erylle | Yessica | | Lennard |
 
 ---
 
@@ -136,7 +140,17 @@ is reviewed and tested, and every member can explain all of it. Each member
 lists the tools they used below.
 
 ### Member 1 (Erylle)
-> *[To be filled in by Erylle: tools used, and what they were used for.]*
+
+**Tool:** ChatGPT (OpenAI), used through chatgpt.com.
+
+**How it was used:**
+
+- Understanding and interpreting RFC 7WD-1 requirements, particularly UDP reliability, lobby coordination, HELLO/ACK handshakes, seed ceremonies, and peer recovery.
+- Reviewing terminal logs and identifying possible causes of failed tests and multiplayer synchronization issues.
+- Providing code suggestions and debugging assistance for reliable UDP communication, disconnected-channel cleanup, and integration with other members' components.
+- Reviewing test results and checking implementation behavior against project requirements.
+
+AI-assisted code and recommendations were reviewed, integrated, and tested as part of the development process.
 
 ### Member 2 (Yessica)
 **Tool:** Claude (Anthropic), used through claude.ai.
@@ -183,19 +197,20 @@ I reviewed the Member 4 code and ran the tests through the terminal to check tha
 the output was correct. I also confirmed that the peers produced matching liveness,
 disconnection, and final-game results.
 
+***Final integrated verification:** The combined project passed 173 automated tests. Additional local real-UDP tests verified seed recovery, corrected SCORE_REPORT delivery, and duplicate packet handling. Cross-laptop LAN testing remains pending.
+
 ---
 
 ## 4. Known limitations and deviations from the RFC
 
+
 ### Networking, lobby and seed ceremony (Member 1)
-- **Localhost only:** the game socket is bound to `127.0.0.1`, so all peers must
-  run on one machine. Playing across laptops needs the bind address changed.
-- **Seed ceremony does not drop peers:** on a SEED_COMMIT/SEED_REVEAL timeout or
-  a bad reveal, the ceremony stops instead of dropping that peer and
-  continuing with 3+ players (RFC 7.6, 11.3). Any ERROR received during the
-  ceremony also stops it.
-- **T_JOIN_TIMEOUT is not enforced:** the HELLO barrier (RFC 7.5, 11.1) waits for everyone.
-- **Bare ACKs** reuse the Type of the message they acknowledge (the RFC gives no Type for a bare ACK).
+
+- **LAN communication:** The game socket binds to `0.0.0.0`, allowing it to receive UDP packets through local network interfaces. The advertised IPv4 address is detected automatically, with `127.0.0.1` used as a fallback when detection fails. Local multiplayer has been tested successfully; cross-laptop LAN interoperability still requires final verification.
+- **HELLO timeout and membership recovery:** `T_JOIN_TIMEOUT` is enforced at 10 seconds. When a peer fails to complete the HELLO handshake, the remaining peers initiate membership recovery. Successful continuation depends on membership agreement and maintaining the minimum player count.
+- **Seed ceremony recovery:** Missing or invalid SEED_COMMIT/SEED_REVEAL participants can trigger membership recovery before the ring is finalized. The surviving peers must agree on the updated membership before resuming. Recovery has been verified through local real-UDP tests. RING_CONFIRM failures instead trigger session abort handling to avoid inconsistent finalized rings.
+- **Bare ACK message type:** Transport-only ACKs reuse the message Type being acknowledged because RFC 7WD-1 does not specify a separate Type for bare ACK packets.
+
 
 ### Draft (Member 2)
 - **Commitment format:** SHA-256 of card name (UTF-8) + action (UTF-8) + the raw
@@ -234,9 +249,7 @@ disconnection, and final-game results.
 - **A disputed player blocks GAME_END** until its score is corrected or the
   player is disconnected after the 10 s SCORE_REPORT barrier.
 
-Instructor confirmation requested in `MEMBER3_RULES.md`: the RFC readings for
-zero-cost builds, the optional SCORE_REPORT `support` field, Babylon B stage 2,
-and Halikarnassus abilities.
+The instructor clarified that Babylon B and Halikarnassus special abilities may be omitted, while their completed Wonder stages still count. Olympia A's free-build ability is permitted. The interpretations regarding zero-cost BUILDs and the optional SCORE_REPORT support field remain documented deviations pending confirmation.
 
 ### Error handling, disconnection and chat (Member 4)
 - **DISCONNECT has an extra `peer` field** (`{reason, peer}`). The RFC payload
@@ -256,8 +269,7 @@ and Halikarnassus abilities.
 - **After a seat is dropped,** the hand we passed to it is re-sent to the next live
   seat after a 3 s delay, so the other peers have also dropped it first.
 - **`--turn-timeout`** changes T_TURN_TIMEOUT (RFC 10 says timers SHOULD be configurable).
-- **Accepted trade-off (RFC 12.4):** a peer that ignores RESOURCE_QUERYs but still
-  answers PINGs is reported but never dropped, because nobody can corroborate it.
+- **Accepted trade-off (RFC 12.4):** a peer that ignores RESOURCE_QUERYs but still answers PINGs is reported but never dropped, because nobody can corroborate it.
 
 ### General
 - No message authentication, deck confidentiality or protection against
